@@ -408,6 +408,51 @@ const weeklyReportSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+const weeklyTaskReportItemSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true, trim: true },
+    projectName: { type: String, default: "", trim: true },
+    taskId: { type: String, default: "" },
+    dateText: { type: String, default: "", trim: true },
+    days: { type: String, default: "", trim: true },
+    status: { type: String, default: "Completed" },
+    outcome: { type: String, default: "" },
+    priority: { type: String, default: "Medium" },
+    isAutoPulled: { type: Boolean, default: false },
+    isFromPending: { type: Boolean, default: false },
+  },
+  { _id: true },
+);
+
+const weeklyTaskReportSchema = new mongoose.Schema(
+  {
+    employeeID: { type: String, required: true, index: true },
+    employeeName: { type: String, default: "" },
+    designation: { type: String, default: "" },
+    department: { type: String, default: "" },
+    weekStart: { type: Date, required: true, index: true },
+    weekEnd: { type: Date, required: true },
+    previousWeekItems: { type: [weeklyTaskReportItemSchema], default: [] },
+    upcomingWeekItems: { type: [weeklyTaskReportItemSchema], default: [] },
+    status: {
+      type: String,
+      enum: ["Draft", "Submitted", "Accepted", "Rejected"],
+      default: "Draft",
+      index: true,
+    },
+    submittedAt: { type: Date, default: null },
+    reviewedBy: {
+      employeeID: { type: String, default: "" },
+      employeeName: { type: String, default: "" },
+    },
+    reviewedAt: { type: Date, default: null },
+    reviewRemarks: { type: String, default: "" },
+  },
+  { timestamps: true },
+);
+
+weeklyTaskReportSchema.index({ employeeID: 1, weekStart: 1 }, { unique: true });
+
 const projectLink = new mongoose.Schema(
   {
     companyName: { type: String, required: true, trim: true },
@@ -527,6 +572,7 @@ const TaskCommunicate = mongoose.model("task_Communicate", taskCommunicate);
 const UnscheduledTask = mongoose.model("UnscheduledTask", unscheduledTask);
 const Resources = mongoose.model("Resources", ResourcesSchema);
 const WeeklyReports = mongoose.model("WeeklyReports", weeklyReportSchema);
+const WeeklyTaskReports = mongoose.model("WeeklyTaskReports", weeklyTaskReportSchema);
 const ProjectLink = mongoose.model("ProjectLink", projectLink);
 const OthersResource = mongoose.model("OthersResource", noteCollectionSchema);
 const DriveAccess = mongoose.model("DriveAccess", driveAccess);
@@ -542,6 +588,7 @@ module.exports = {
   UnscheduledTask,
   Resources,
   WeeklyReports,
+  WeeklyTaskReports,
   ProjectLink,
   OthersResource,
   DriveAccess

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import { Check, X, Loader2, Trash2, ChevronDown, ChevronUp, Search } from "lucide-react";
+import { Check, X, Loader2, Trash2, ChevronDown, ChevronUp, Search, Copy } from "lucide-react";
 import { useNotification } from "../NotificationContext";
 import { useConfirm } from "../ConfirmContext";
 import closeIcon from "../../assets/ProjectPages/overview/close.webp"
@@ -1094,6 +1094,45 @@ export default function AddTask({
     });
   };
 
+  const duplicateTask = (taskIndex) => {
+    const source = tasks[taskIndex];
+    if (!source) return;
+    const newId = Date.now() + Math.floor(Math.random() * 1000);
+    const clonedTask = {
+      ...source,
+      id: newId,
+      _id: undefined,
+      isExisting: false,
+      hasReports: false,
+      status: undefined,
+      points: Array.isArray(source.points) ? [...source.points] : [],
+      activities: Array.isArray(source.activities)
+        ? source.activities.map((act, i) => ({
+            ...act,
+            id: newId + i + 1,
+            _id: undefined,
+            isExisting: false,
+            hasReports: false,
+            status: undefined,
+            points: Array.isArray(act.points) ? [...act.points] : [],
+          }))
+        : [],
+    };
+    const newIndex = taskIndex + 1;
+    setTasks((prev) => {
+      const updated = [...prev];
+      updated.splice(newIndex, 0, clonedTask);
+      return updated;
+    });
+    if (taskSupportingPersons[source.id]) {
+      setTaskSupportingPersons((prev) => ({
+        ...prev,
+        [newId]: [...prev[source.id]],
+      }));
+    }
+    setExpandedTask(newIndex);
+  };
+
   const removeTask = async (taskIndex) => {
     if (tasks.length < 1) {
       notify({
@@ -1864,6 +1903,17 @@ export default function AddTask({
                     </div>
 
                     <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          duplicateTask(taskIndex);
+                        }}
+                        title="Duplicate Task"
+                        className="text-blue-600 hover:text-blue-700 hover:bg-blue-100 rounded-full p-[0.4vw]"
+                      >
+                        <Copy className="w-[1vw] h-[1vw] cursor-pointer" />
+                      </button>
                       {!isFieldLocked(taskIndex) ? (
                         <button
                           onClick={(e) => {

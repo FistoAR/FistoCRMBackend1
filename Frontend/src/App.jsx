@@ -48,6 +48,8 @@ const MarketingCalendar = lazy(() => import("./components/Marketing/Calendar"));
 // Lazy Loaded Project Head Components
 const PHAssignTask = lazy(() => import("./components/ProjectHead/MarketingTaskAssign"));
 const PHinternReports = lazy(() => import("./components/ProjectHead/InternReports"));
+const WeeklyReportsReview = lazy(() => import("./components/ProjectHead/WeeklyReportsReview"));
+const EmployeeWeeklyReport = lazy(() => import("./components/ProjectModule/EmployeeWeeklyReport"));
 const PHworkdone = lazy(() => import("./components/ProjectHead/Workdone"));
 
 // Lazy Loaded Admin / Management Components
@@ -169,6 +171,8 @@ function AppContent() {
                 <Route path="calendar" element={<AdminCalendar />} />
                 <Route path="workdone" element={<PHworkdone />} />
                 <Route path="employeeReports" element={<PHinternReports />} />
+                <Route path="weeklyReport" element={<EmployeeWeeklyReport />} />
+                <Route path="weeklyReportsReview" element={<WeeklyReportsReview />} />
                 <Route
                   path="employeeRequest"
                   element={<MarketingEmployeeRequest />}

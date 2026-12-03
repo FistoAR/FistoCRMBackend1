@@ -334,6 +334,8 @@ const getMenuConfig = () => ({
     { path: "/projects", icon: ProjectIcon, label: "Projects" },
     { path: "/unscheduledTask", icon: MessageIcon, label: "Unscheduled Task" },
     { path: "/taskCalendar", icon: CalendarIcon, label: "Task's Calendar" },
+    { path: "/weeklyReport", icon: AddReportIcon, label: "Weekly Report" },
+    { path: "/weeklyReportsReview", icon: WorkDoneIcon, label: "Weekly Reports Review" },
   ],
   common: [
     { path: "/dashboard", icon: dashboardIcon, label: "Dashboard" },
@@ -540,9 +542,23 @@ export default function Sidebar() {
       ) ||
       employeementType !== "On Role"
     ) {
-      items.push(...menuConfig.project);
+      items.push(
+        ...menuConfig.project.filter(
+          (i) =>
+            (i.path !== "/weeklyReportsReview" ||
+              ["Admin", "Project Head", "Team Head"].includes(designation)) &&
+            (i.path !== "/weeklyReport" || designation !== "Project Head"),
+        ),
+      );
     } else {
-      items.push(...menuConfig.project);
+      items.push(
+        ...menuConfig.project.filter(
+          (i) =>
+            (i.path !== "/weeklyReportsReview" ||
+              ["Admin", "Project Head", "Team Head"].includes(designation)) &&
+            (i.path !== "/weeklyReport" || designation !== "Project Head"),
+        ),
+      );
     }
 
     items.push(...menuConfig.common);
@@ -566,7 +582,17 @@ export default function Sidebar() {
       if (Array.isArray(group)) allSystemItems.push(...group);
     });
 
+    const isHeadOrAdmin =
+      ["Admin", "Project Head", "Team Head"].includes(designation) ||
+      Boolean(isTeamHead);
+
     const items = allSystemItems.filter((item) => {
+      if (item.path === "/weeklyReportsReview") {
+        return isHeadOrAdmin;
+      }
+      if (item.path === "/weeklyReport" && designation === "Project Head") {
+        return false;
+      }
       if (designation === "Admin" && item.path === "/roleAccess") return true;
 
       const itemSuffix = item.path.split("/").pop();
@@ -639,9 +665,9 @@ export default function Sidebar() {
     );
 
     const projectPaths = menuConfig.project.map((item) => item.path);
-    const projectsItems = activeMenuItems.filter((item) =>
-      projectPaths.includes(item.path),
-    );
+    const projectsItems = activeMenuItems
+      .filter((item) => projectPaths.includes(item.path))
+      .sort((a, b) => projectPaths.indexOf(a.path) - projectPaths.indexOf(b.path));
 
     const hrPaths = menuConfig.HR.map((item) => item.path);
     const hrItems = activeMenuItems.filter((item) =>

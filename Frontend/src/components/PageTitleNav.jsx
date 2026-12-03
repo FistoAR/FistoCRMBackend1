@@ -17,6 +17,8 @@ export function usePageTitle() {
     "/addReports": "Add Reports",
     "/unscheduledTask": "Unscheduled Task's",
     "/taskCalendar": "Task Calendar",
+    "/weeklyReport": "Weekly Report",
+    "/weeklyReportsReview": "Weekly Reports Review",
     "/budgets": "Budgets",
     "/clientsData": "Client's Data",
     "/followup": "Followups & Meetings",

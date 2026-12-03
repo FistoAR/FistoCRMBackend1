@@ -31,6 +31,31 @@ const initRoleAccessTable = () => {
           console.warn("Notice: Could not modify employee_id column type:", alterErr.message);
         }
       });
+
+      // Seed Weekly Report & Weekly Reports Review into role_tab_access
+      db.pool.query(
+        "SELECT DISTINCT designation FROM designations WHERE designation IS NOT NULL AND designation != ''",
+        (dErr, desigs) => {
+          if (dErr || !desigs) return;
+          for (const row of desigs) {
+            const d = row.designation;
+            // All roles except Project Head get Weekly Report by default (Team Head gets both)
+            if (d !== "Project Head") {
+              db.pool.query(
+                "INSERT IGNORE INTO role_tab_access (designation, employee_id, group_key, tab_label, path, is_allowed) VALUES (?, '', 'Project Management', 'Weekly Report', '/weeklyReport', 1)",
+                [d]
+              );
+            }
+            // Project Head, Team Head, and Admin get Weekly Reports Review
+            if (["Admin", "Project Head", "Team Head"].includes(d)) {
+              db.pool.query(
+                "INSERT IGNORE INTO role_tab_access (designation, employee_id, group_key, tab_label, path, is_allowed) VALUES (?, '', 'Project Management', 'Weekly Reports Review', '/weeklyReportsReview', 1)",
+                [d]
+              );
+            }
+          }
+        }
+      );
     }
   });
 };

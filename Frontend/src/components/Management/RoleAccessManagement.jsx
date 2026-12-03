@@ -105,6 +105,18 @@ const ALL_SYSTEM_TABS = [
     desc: "Task Schedules & Timelines",
     path: "/taskCalendar",
   },
+  {
+    group: "Project Management",
+    label: "Weekly Report",
+    desc: "Employee Weekly Work Reports",
+    path: "/weeklyReport",
+  },
+  {
+    group: "Project Management",
+    label: "Weekly Reports Review",
+    desc: "Review & Print Team Weekly Reports",
+    path: "/weeklyReportsReview",
+  },
 
   // ─── Management Section ───
   {
