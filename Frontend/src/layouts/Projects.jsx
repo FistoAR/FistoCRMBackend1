@@ -906,7 +906,7 @@ const Projects = () => {
                   ))}
                 </div>
 
-                {!["Software Developer", "3D", "UI/UX"].includes(
+                {["Admin", "Super Admin", "Project Head", "SBU", "Management"].includes(
                   loggedEmpDetails.role,
                 ) ? (
                   <div className="flex justify-end items-center gap-[0.5vw]">

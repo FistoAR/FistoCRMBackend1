@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { X, Calendar, Building2, Users, CheckSquare, Save, Check, History, UserPlus } from "lucide-react";
+import { X, Calendar, Building2, Users, CheckSquare, Save, Check, History, UserPlus, ShieldCheck, Loader2 } from "lucide-react";
 
 const TABS = [
   { id: "correction", label: "Correction Date", icon: Calendar },
@@ -7,6 +7,7 @@ const TABS = [
   { id: "supporting", label: "Supporting Persons", icon: UserPlus },
   { id: "task", label: "Create Task", icon: CheckSquare },
   { id: "departments", label: "Assign Departments", icon: Building2 },
+  { id: "verifyTasks", label: "Verify Tasks", icon: ShieldCheck },
 ];
 
 const formatDateDDMMYYYY = (dateStr) => {
@@ -43,6 +44,89 @@ const ProjectActionModal = ({
     selectedProjects.map((p) => p._id),
   );
   const [activeTab, setActiveTab] = useState("correction");
+
+  const [verifyReports, setVerifyReports] = useState([]);
+  const [loadingVerifyReports, setLoadingVerifyReports] = useState(false);
+  const [verifyingBulkTasks, setVerifyingBulkTasks] = useState(false);
+  const [bulkAdminRemarks, setBulkAdminRemarks] = useState("");
+
+  const fetchUnderReviewForSelectedProjects = async () => {
+    if (!targetProjectIds || targetProjectIds.length === 0) {
+      setVerifyReports([]);
+      return;
+    }
+    setLoadingVerifyReports(true);
+    try {
+      const results = await Promise.all(
+        targetProjectIds.map(async (pid) => {
+          const proj = selectedProjects.find((p) => p._id === pid);
+          const res = await fetch(
+            `${import.meta.env.VITE_API_BASE_URL}/tasksReports?projectId=${pid}`,
+          );
+          if (!res.ok) return [];
+          const data = await res.json();
+          return (data.reports || [])
+            .filter((r) => r.status === "underReview")
+            .map((r) => ({
+              ...r,
+              _projectName: proj?.projectName || "Project",
+            }));
+        }),
+      );
+      setVerifyReports(results.flat());
+    } catch (err) {
+      console.error("Failed to fetch under-review tasks:", err);
+      setVerifyReports([]);
+    } finally {
+      setLoadingVerifyReports(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen && activeTab === "verifyTasks") {
+      fetchUnderReviewForSelectedProjects();
+    }
+  }, [isOpen, activeTab, targetProjectIds]);
+
+  const handleBulkVerifyProjectTasks = async (action) => {
+    if (verifyReports.length === 0) return;
+    setVerifyingBulkTasks(true);
+    try {
+      const currentUserId =
+        loggedEmpDetails?.userName || loggedEmpDetails?.employeeId || "";
+      const responses = await Promise.all(
+        verifyReports.map((report) =>
+          fetch(
+            `${import.meta.env.VITE_API_BASE_URL}/tasksReports/verify/${
+              report.reportId
+            }`,
+            {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action,
+                adminRemarks:
+                  bulkAdminRemarks.trim() ||
+                  (action === "approved" ? "Bulk approved" : "Bulk rejected"),
+                verifiedBy: currentUserId,
+              }),
+            },
+          ),
+        ),
+      );
+      const failed = responses.filter((r) => !r.ok);
+      if (failed.length > 0) {
+        throw new Error(`${failed.length} report(s) failed to update`);
+      }
+      await fetchUnderReviewForSelectedProjects();
+      setBulkAdminRemarks("");
+      if (onSuccess) onSuccess();
+    } catch (err) {
+      console.error("Bulk verify error:", err);
+    } finally {
+      setVerifyingBulkTasks(false);
+    }
+  };
 
   // Apply-to-all toggles per tab
   const [applyAll, setApplyAll] = useState({
@@ -1341,6 +1425,151 @@ const ProjectActionModal = ({
                       <Save className="w-4 h-4" />
                       {savingTab === "task" ? "Saving..." : "Save Task"}
                     </button>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === "verifyTasks" && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div className="text-[0.82vw] font-medium text-gray-800">
+                      Under Review Tasks ({verifyReports.length})
+                    </div>
+                  </div>
+
+                  {loadingVerifyReports ? (
+                    <div className="flex items-center justify-center py-12 text-gray-500 text-[0.82vw] gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Loading under review tasks...
+                    </div>
+                  ) : verifyReports.length === 0 ? (
+                    <div className="text-center py-12 text-gray-500 text-[0.82vw] border border-dashed border-gray-300 rounded-lg">
+                      No under review tasks found for the selected project(s).
+                    </div>
+                  ) : (
+                    <div className="max-h-[38vh] overflow-y-auto border border-gray-200 rounded-lg">
+                      <table className="min-w-full text-[0.76vw]">
+                        <thead className="bg-gray-100 text-left sticky top-0">
+                          <tr>
+                            <th className="px-3 py-2 border-b border-gray-200 font-medium">
+                              S.No
+                            </th>
+                            <th className="px-3 py-2 border-b border-gray-200 font-medium">
+                              Project
+                            </th>
+                            <th className="px-3 py-2 border-b border-gray-200 font-medium">
+                              Task / Activity
+                            </th>
+                            <th className="px-3 py-2 border-b border-gray-200 font-medium">
+                              Start Date
+                            </th>
+                            <th className="px-3 py-2 border-b border-gray-200 font-medium">
+                              End Date
+                            </th>
+                            <th className="px-3 py-2 border-b border-gray-200 font-medium">
+                              Submitted By
+                            </th>
+                            <th className="px-3 py-2 border-b border-gray-200 font-medium text-center">
+                              Progress
+                            </th>
+                            <th className="px-3 py-2 border-b border-gray-200 font-medium">
+                              Remarks
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {verifyReports.map((report, idx) => (
+                            <tr
+                              key={report.reportId || idx}
+                              className="hover:bg-gray-50 border-b border-gray-100"
+                            >
+                              <td className="px-3 py-2 text-center">
+                                {idx + 1}
+                              </td>
+                              <td className="px-3 py-2 font-medium text-gray-700">
+                                {report._projectName}
+                              </td>
+                              <td className="px-3 py-2 text-gray-900">
+                                {report.taskName || report.activityName || "-"}
+                              </td>
+                              <td className="px-3 py-2 text-gray-700 whitespace-nowrap">
+                                {formatDateDDMMYYYY(report.taskStartDate)}
+                              </td>
+                              <td className="px-3 py-2 text-gray-700 whitespace-nowrap">
+                                {formatDateDDMMYYYY(report.taskEndDate)}
+                              </td>
+                              <td className="px-3 py-2 text-gray-700">
+                                {(() => {
+                                  const emp = employeesList.find(
+                                    (e) =>
+                                      e.employeeId === report.employeeID ||
+                                      e.userName === report.employeeID,
+                                  );
+                                  return (
+                                    emp?.employeeName ||
+                                    emp?.name ||
+                                    report.employeeName ||
+                                    report.employeeID ||
+                                    report.employeeId ||
+                                    "-"
+                                  );
+                                })()}
+                              </td>
+                              <td className="px-3 py-2 text-center">
+                                {report.progress ?? report.percentage ?? 0}%
+                              </td>
+                              <td
+                                className="px-3 py-2 text-gray-600 max-w-[14vw] truncate"
+                                title={report.outcome || report.remarks || "-"}
+                              >
+                                {report.outcome || report.remarks || "-"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  <div className="space-y-2 pt-2">
+                    <div>
+                      <label className="block text-[0.75vw] font-medium text-gray-700 mb-1">
+                        Admin Remarks (optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={bulkAdminRemarks}
+                        onChange={(e) => setBulkAdminRemarks(e.target.value)}
+                        placeholder="Enter remarks for accept/reject..."
+                        className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-[0.78vw] focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+                    <div className="flex justify-end items-center gap-3">
+                      <button
+                        type="button"
+                        disabled={
+                          verifyingBulkTasks ||
+                          loadingVerifyReports ||
+                          verifyReports.length === 0
+                        }
+                        onClick={() => handleBulkVerifyProjectTasks("rejected")}
+                        className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[0.8vw] font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {verifyingBulkTasks ? "Processing..." : "Verify Reject All"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={
+                          verifyingBulkTasks ||
+                          loadingVerifyReports ||
+                          verifyReports.length === 0
+                        }
+                        onClick={() => handleBulkVerifyProjectTasks("approved")}
+                        className="px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white text-[0.8vw] font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {verifyingBulkTasks ? "Processing..." : "Verify Accept All"}
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}

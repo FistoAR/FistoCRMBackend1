@@ -69,6 +69,147 @@ export default function AdminReportsTable({
   const [adminVerifyRemarks, setAdminVerifyRemarks] = useState("");
   const [verifyingReport, setVerifyingReport] = useState(false);
 
+  const [selectedTaskKeys, setSelectedTaskKeys] = useState([]);
+  const [showBulkVerifyModal, setShowBulkVerifyModal] = useState(false);
+  const [bulkUnderReviewReports, setBulkUnderReviewReports] = useState([]);
+  const [loadingBulkReports, setLoadingBulkReports] = useState(false);
+  const [bulkVerifying, setBulkVerifying] = useState(false);
+
+  const getTaskSelectionKey = (task) =>
+    `${task.isActivityReport ? task.taskId : task._id}_${task.activityId || "null"}`;
+
+  const handleToggleTaskSelection = (task) => {
+    const key = getTaskSelectionKey(task);
+    setSelectedTaskKeys((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
+    );
+  };
+
+  const handleToggleAllVisibleTasks = (visibleTasks) => {
+    const visibleKeys = visibleTasks.map(getTaskSelectionKey);
+    const allSelected =
+      visibleKeys.length > 0 &&
+      visibleKeys.every((k) => selectedTaskKeys.includes(k));
+    if (allSelected) {
+      setSelectedTaskKeys((prev) =>
+        prev.filter((k) => !visibleKeys.includes(k)),
+      );
+    } else {
+      setSelectedTaskKeys((prev) =>
+        Array.from(new Set([...prev, ...visibleKeys])),
+      );
+    }
+  };
+
+  const handleOpenBulkVerifyModal = async () => {
+    const selectedTasks = (tasks || []).filter((t) =>
+      selectedTaskKeys.includes(getTaskSelectionKey(t)),
+    );
+    if (selectedTasks.length === 0) return;
+
+    setShowBulkVerifyModal(true);
+    setLoadingBulkReports(true);
+    try {
+      const results = await Promise.all(
+        selectedTasks.map(async (task) => {
+          const isActivityReport = task.isActivityReport || false;
+          const params = new URLSearchParams({
+            projectId: task.projectId,
+            taskId: isActivityReport ? task.taskId : task._id,
+          });
+          if (task.activityId) {
+            params.append("activityId", task.activityId);
+          }
+          const response = await fetch(
+            `${import.meta.env.VITE_API_BASE_URL}/tasksReports?${params}`,
+            {
+              method: "GET",
+              headers: { "Content-Type": "application/json" },
+            },
+          );
+          if (!response.ok) return [];
+          const data = await response.json();
+          const underReview = (data.reports || []).filter(
+            (r) => r.status === "underReview",
+          );
+          return underReview.map((r) => ({
+            ...r,
+            _taskName: task.taskName,
+            _activityName: task.activityName,
+            _isActivityReport: isActivityReport,
+            _assignedTo: task.assignedTo?.name || task.assignedTo || "-",
+            _startDate: task.startDate,
+            _endDate: task.endDate,
+          }));
+        }),
+      );
+      setBulkUnderReviewReports(results.flat());
+    } catch (error) {
+      console.error("Error fetching under-review reports:", error);
+      setBulkUnderReviewReports([]);
+    } finally {
+      setLoadingBulkReports(false);
+    }
+  };
+
+  const handleBulkVerifyAction = async (action) => {
+    if (bulkUnderReviewReports.length === 0) return;
+    setBulkVerifying(true);
+    try {
+      const userData =
+        sessionStorage.getItem("user") || localStorage.getItem("user");
+      const currentUserId = userData ? JSON.parse(userData).userName : "";
+
+      const responses = await Promise.all(
+        bulkUnderReviewReports.map((report) =>
+          fetch(
+            `${import.meta.env.VITE_API_BASE_URL}/tasksReports/verify/${
+              report.reportId
+            }`,
+            {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action,
+                adminRemarks:
+                  action === "approved" ? "Bulk approved" : "Bulk rejected",
+                verifiedBy: currentUserId,
+              }),
+            },
+          ),
+        ),
+      );
+
+      const failed = responses.filter((r) => !r.ok);
+      if (failed.length > 0) {
+        throw new Error(
+          `${failed.length} of ${responses.length} reports failed to update`,
+        );
+      }
+
+      notify({
+        title: "Success",
+        message: `${bulkUnderReviewReports.length} report(s) ${
+          action === "approved" ? "accepted" : "rejected"
+        } successfully`,
+      });
+
+      setShowBulkVerifyModal(false);
+      setBulkUnderReviewReports([]);
+      setSelectedTaskKeys([]);
+      if (onTaskUpdate) {
+        onTaskUpdate();
+      }
+    } catch (error) {
+      notify({
+        title: "Error",
+        message: error.message || "Failed to verify tasks",
+      });
+    } finally {
+      setBulkVerifying(false);
+    }
+  };
+
   const [showCommunicateModal, setShowCommunicateModal] = useState(false);
   const prevShowCommunicateModal = useRef(showCommunicateModal);
   const [communicateTab, setCommunicateTab] = useState("message");
@@ -1539,8 +1680,17 @@ export default function AdminReportsTable({
     <>
       <div className=" bg-white p-[1vw] rounded-lg shadow-sm ">
         <div className="flex justify-between items-center mb-[0.7vw]">
-          <div className="flex gap-[1vw]">
+          <div className="flex items-center gap-[1vw]">
             <h3 className="text-[0.9vw]">Task Reports</h3>
+            {selectedTaskKeys.length > 0 && (
+              <button
+                type="button"
+                onClick={handleOpenBulkVerifyModal}
+                className="px-[0.9vw] py-[0.28vw] bg-blue-600 hover:bg-blue-700 text-white rounded-full text-[0.75vw] font-medium cursor-pointer transition-colors"
+              >
+                Verify tasks ({selectedTaskKeys.length})
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-[0.5vw]">
@@ -1691,6 +1841,29 @@ export default function AdminReportsTable({
             <thead>
               <tr className="bg-[#E2EBFF] text-center text-[0.8vw]">
                 <th className="px-[0.5vw] py-[0.4vw] border border-gray-300 font-medium">
+                  <input
+                    type="checkbox"
+                    className="cursor-pointer w-[0.9vw] h-[0.9vw]"
+                    checked={(() => {
+                      const visibleTasks = Object.values(
+                        paginatedGroupedTasks,
+                      ).flat();
+                      return (
+                        visibleTasks.length > 0 &&
+                        visibleTasks.every((t) =>
+                          selectedTaskKeys.includes(getTaskSelectionKey(t)),
+                        )
+                      );
+                    })()}
+                    onChange={() =>
+                      handleToggleAllVisibleTasks(
+                        Object.values(paginatedGroupedTasks).flat(),
+                      )
+                    }
+                    title="Select all visible tasks"
+                  />
+                </th>
+                <th className="px-[0.5vw] py-[0.4vw] border border-gray-300 font-medium">
                   S.No
                 </th>
                 <th className="px-[0.5vw] py-[0.4vw] border border-gray-300 font-medium">
@@ -1728,7 +1901,7 @@ export default function AdminReportsTable({
             <tbody className="text-gray-800">
               {Object.keys(paginatedGroupedTasks).length === 0 ? (
                 <tr>
-                  <td colSpan="12" className="px-[0.5vw] py-[0.4vw] text-center">
+                  <td colSpan="13" className="px-[0.5vw] py-[0.4vw] text-center">
                     {searchTerm ||
                     filterStatus !== "all" ||
                     filterProgress !== "all" ||
@@ -1742,7 +1915,7 @@ export default function AdminReportsTable({
                   <React.Fragment key={department}>
                     <tr className="bg-gray-200">
                       <td
-                        colSpan="12"
+                        colSpan="13"
                         className="px-[0.5vw] py-[0.3vw] text-[0.85vw] font-semibold text-gray-800"
                       >
                         {department}
@@ -1773,6 +1946,16 @@ export default function AdminReportsTable({
                             !task.isActivityReport ? "" : ""
                           }`}
                         >
+                      <td className="px-[0.5vw] py-[0.6vw] border border-gray-300">
+                        <input
+                          type="checkbox"
+                          className="cursor-pointer w-[0.9vw] h-[0.9vw]"
+                          checked={selectedTaskKeys.includes(
+                            getTaskSelectionKey(task),
+                          )}
+                          onChange={() => handleToggleTaskSelection(task)}
+                        />
+                      </td>
                       <td className="px-[0.6vw] py-[0.6vw] border border-gray-300">
                         {startIndex + index + 1}
                       </td>
@@ -3522,6 +3705,167 @@ export default function AdminReportsTable({
                 ) : (
                   "Submit"
                 )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showBulkVerifyModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-[1px] flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-xl w-[55vw] max-h-[80vh] flex flex-col overflow-hidden">
+            <div className="flex justify-between items-center px-[1.2vw] py-[0.8vw] border-b border-gray-200 bg-[#E2EBFF]">
+              <h3 className="text-[1vw] font-semibold text-gray-900">
+                Verify Under Review Tasks ({bulkUnderReviewReports.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!bulkVerifying) {
+                    setShowBulkVerifyModal(false);
+                    setBulkUnderReviewReports([]);
+                  }
+                }}
+                className="text-gray-600 hover:text-gray-900 text-[1.1vw] font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-[1.2vw] overflow-y-auto flex-1">
+              {loadingBulkReports ? (
+                <div className="flex items-center justify-center py-[3vw] text-gray-600 text-[0.85vw] gap-[0.5vw]">
+                  <Loader2 className="w-[1.2vw] h-[1.2vw] animate-spin" />
+                  Loading under review tasks...
+                </div>
+              ) : bulkUnderReviewReports.length === 0 ? (
+                <div className="text-center py-[3vw] text-gray-500 text-[0.85vw]">
+                  No under review tasks found for the selected items.
+                </div>
+              ) : (
+                <table className="min-w-full text-[0.75vw] border border-gray-300">
+                  <thead>
+                    <tr className="bg-gray-100 text-left">
+                      <th className="px-[0.6vw] py-[0.4vw] border border-gray-300 font-medium">
+                        S.No
+                      </th>
+                      <th className="px-[0.6vw] py-[0.4vw] border border-gray-300 font-medium">
+                        Task / Activity
+                      </th>
+                      <th className="px-[0.6vw] py-[0.4vw] border border-gray-300 font-medium">
+                        Start Date
+                      </th>
+                      <th className="px-[0.6vw] py-[0.4vw] border border-gray-300 font-medium">
+                        End Date
+                      </th>
+                      <th className="px-[0.6vw] py-[0.4vw] border border-gray-300 font-medium">
+                        Submitted By
+                      </th>
+                      <th className="px-[0.6vw] py-[0.4vw] border border-gray-300 font-medium">
+                        Progress
+                      </th>
+                      <th className="px-[0.6vw] py-[0.4vw] border border-gray-300 font-medium">
+                        Remarks
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bulkUnderReviewReports.map((report, idx) => (
+                      <tr
+                        key={report.reportId || idx}
+                        className="hover:bg-gray-50"
+                      >
+                        <td className="px-[0.6vw] py-[0.4vw] border border-gray-300 text-center">
+                          {idx + 1}
+                        </td>
+                        <td className="px-[0.6vw] py-[0.4vw] border border-gray-300">
+                          <div className="font-medium text-gray-900">
+                            {report._taskName}
+                          </div>
+                          {report._isActivityReport && report._activityName && (
+                            <div className="text-[0.7vw] text-gray-600">
+                              {report._activityName}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-[0.6vw] py-[0.4vw] border border-gray-300 text-center whitespace-nowrap">
+                          {report._startDate
+                            ? new Date(report._startDate).toLocaleDateString("en-GB")
+                            : "-"}
+                        </td>
+                        <td className="px-[0.6vw] py-[0.4vw] border border-gray-300 text-center whitespace-nowrap">
+                          {report._endDate
+                            ? new Date(report._endDate).toLocaleDateString("en-GB")
+                            : "-"}
+                        </td>
+                        <td className="px-[0.6vw] py-[0.4vw] border border-gray-300">
+                          {report.employeeName || report._assignedTo || "-"}
+                        </td>
+                        <td className="px-[0.6vw] py-[0.4vw] border border-gray-300 text-center">
+                          {report.progress ?? report.percentage ?? 0}%
+                        </td>
+                        <td className="px-[0.6vw] py-[0.4vw] border border-gray-300 max-w-[14vw]">
+                          <span
+                            className="line-clamp-2"
+                            title={report.outcome || report.remarks || "-"}
+                          >
+                            {report.outcome || report.remarks || "-"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            <div className="flex justify-end items-center gap-[0.6vw] px-[1.2vw] py-[0.8vw] border-t border-gray-200 bg-gray-50">
+              <button
+                type="button"
+                disabled={bulkVerifying}
+                onClick={() => {
+                  setShowBulkVerifyModal(false);
+                  setBulkUnderReviewReports([]);
+                }}
+                className="px-[1vw] py-[0.35vw] rounded-lg text-[0.75vw] border border-gray-300 bg-white hover:bg-gray-100 text-gray-700 cursor-pointer"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                disabled={
+                  bulkVerifying ||
+                  loadingBulkReports ||
+                  bulkUnderReviewReports.length === 0
+                }
+                onClick={() => handleBulkVerifyAction("rejected")}
+                className={`px-[1vw] py-[0.35vw] rounded-lg text-[0.75vw] text-white transition-colors ${
+                  bulkVerifying ||
+                  loadingBulkReports ||
+                  bulkUnderReviewReports.length === 0
+                    ? "bg-red-300 cursor-not-allowed"
+                    : "bg-red-600 hover:bg-red-700 cursor-pointer"
+                }`}
+              >
+                {bulkVerifying ? "Processing..." : "Reject All"}
+              </button>
+              <button
+                type="button"
+                disabled={
+                  bulkVerifying ||
+                  loadingBulkReports ||
+                  bulkUnderReviewReports.length === 0
+                }
+                onClick={() => handleBulkVerifyAction("approved")}
+                className={`px-[1vw] py-[0.35vw] rounded-lg text-[0.75vw] text-white transition-colors ${
+                  bulkVerifying ||
+                  loadingBulkReports ||
+                  bulkUnderReviewReports.length === 0
+                    ? "bg-green-300 cursor-not-allowed"
+                    : "bg-green-600 hover:bg-green-700 cursor-pointer"
+                }`}
+              >
+                {bulkVerifying ? "Processing..." : "Accept All"}
               </button>
             </div>
           </div>

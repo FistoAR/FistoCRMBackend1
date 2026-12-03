@@ -171,13 +171,14 @@ router.get("/", async (req, res) => {
   try {
     const { projectId, taskId, activityId } = req.query;
 
-    if (!projectId || !taskId) {
+    if (!projectId) {
       return res
         .status(400)
-        .json({ message: "Project ID and Task ID are required" });
+        .json({ message: "Project ID is required" });
     }
 
-    const filter = { projectId, taskId };
+    const filter = { projectId };
+    if (taskId) filter.taskId = taskId;
     if (activityId) filter.activityId = activityId;
 
     const normalReports = await TaskReports.find(filter).lean();
@@ -194,10 +195,15 @@ router.get("/", async (req, res) => {
       });
     }
 
-    const task = await Tasks.findById(taskId).lean();
+    const task = taskId ? await Tasks.findById(taskId).lean() : null;
+    const projectTasks = !taskId
+      ? await Tasks.find({ projectId }).lean()
+      : [];
+    const taskMap = new Map(projectTasks.map((t) => [String(t._id), t]));
 
     const enrichedReports = reports.map((report, index) => {
-      let taskName = task?.taskName || "N/A";
+      const resolvedTask = task || taskMap.get(String(report.taskId));
+      let taskName = resolvedTask?.taskName || "N/A";
       let activityName = null;
 
       if (report.activityId && task?.activities) {
@@ -209,6 +215,8 @@ router.get("/", async (req, res) => {
         sNo: index + 1,
         taskName,
         activityName,
+        taskStartDate: resolvedTask?.startDate || null,
+        taskEndDate: resolvedTask?.endDate || null,
         progress: report.percentage,
         status: report.status,
         outcome: report.outcome,
