@@ -87,9 +87,14 @@ const isEmployeeActiveInMonth = (emp, month, year) => {
     }
   }
 
-  // If start date exists and the chosen month ended before the employee ever started, do NOT show
-  if (startDate && monthEnd < startDate) {
-    return false;
+  const targetYM = targetYear * 12 + (targetMonth - 1);
+
+  // If start date exists and the chosen month is before the employee's start month, do NOT show
+  if (startDate) {
+    const startYM = startDate.getFullYear() * 12 + startDate.getMonth();
+    if (targetYM < startYM) {
+      return false;
+    }
   }
 
   // Determine effective end/relieved date:
@@ -101,9 +106,12 @@ const isEmployeeActiveInMonth = (emp, month, year) => {
     endDate = new Date(emp.intern_end_date);
   }
 
-  // If end date exists and the chosen month started after the employee was relieved, do NOT show
-  if (endDate && monthStart > endDate) {
-    return false;
+  // If end date exists and the chosen month is after the employee's relieved month, do NOT show
+  if (endDate) {
+    const endYM = endDate.getFullYear() * 12 + endDate.getMonth();
+    if (targetYM > endYM) {
+      return false;
+    }
   }
 
   return true;
