@@ -217,6 +217,14 @@ router.get("/", async (req, res) => {
         activityName,
         taskStartDate: resolvedTask?.startDate || null,
         taskEndDate: resolvedTask?.endDate || null,
+        assignedBy:
+          resolvedTask?.assigned_by?.name ||
+          resolvedTask?.assignedBy?.name ||
+          resolvedTask?.assigned_by ||
+          resolvedTask?.assignedBy ||
+          resolvedTask?.createdBy ||
+          resolvedTask?.employeeID ||
+          "",
         progress: report.percentage,
         status: report.status,
         outcome: report.outcome,

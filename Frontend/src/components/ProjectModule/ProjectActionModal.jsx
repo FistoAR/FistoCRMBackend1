@@ -543,7 +543,7 @@ const ProjectActionModal = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-[95vw] max-w-[1400px] h-[90vh] flex flex-col overflow-hidden border border-gray-300 text-[0.76vw]">
+      <div className="bg-white rounded-2xl shadow-2xl w-[96vw] max-w-[1650px] h-[92vh] flex flex-col overflow-hidden border border-gray-300 text-[0.76vw]">
         {/* Header */}
         <div className="flex items-center justify-between px-[1.5vw] py-[0.9vw] border-b border-gray-200 bg-[#E2EBFF]/50">
           <div>
@@ -578,7 +578,7 @@ const ProjectActionModal = ({
         {/* Body: Left List + Right Tabs */}
         <div className="flex flex-1 overflow-hidden">
           {/* Left Side: Selected Projects */}
-          <div className="w-[34%] border-r border-gray-200 bg-gray-50/70 overflow-y-auto p-3 space-y-2.5">
+          <div className="w-[24%] border-r border-gray-200 bg-gray-50/70 overflow-y-auto p-3 space-y-2.5">
             <div className="flex items-center justify-between px-1">
               <div className="text-[0.76vw] font-semibold uppercase tracking-wider text-gray-500">
                 Selected Projects ({targetProjectIds.length}/{selectedProjects.length})
@@ -1447,85 +1447,120 @@ const ProjectActionModal = ({
                       No under review tasks found for the selected project(s).
                     </div>
                   ) : (
-                    <div className="max-h-[38vh] overflow-y-auto border border-gray-200 rounded-lg">
-                      <table className="min-w-full text-[0.76vw]">
-                        <thead className="bg-gray-100 text-left sticky top-0">
+                    <div className="max-h-[38vh] overflow-y-auto overflow-x-hidden border border-gray-200 rounded-lg">
+                      <table className="w-full table-fixed text-[0.74vw]">
+                        <thead className="bg-gray-100 text-left sticky top-0 z-10">
                           <tr>
-                            <th className="px-3 py-2 border-b border-gray-200 font-medium">
+                            <th className="w-[5%] px-2 py-2 border-b border-gray-200 font-medium text-center">
                               S.No
                             </th>
-                            <th className="px-3 py-2 border-b border-gray-200 font-medium">
+                            <th className="w-[12%] px-2 py-2 border-b border-gray-200 font-medium">
                               Project
                             </th>
-                            <th className="px-3 py-2 border-b border-gray-200 font-medium">
+                            <th className="w-[20%] px-2 py-2 border-b border-gray-200 font-medium">
                               Task / Activity
                             </th>
-                            <th className="px-3 py-2 border-b border-gray-200 font-medium">
+                            <th className="w-[9%] px-2 py-2 border-b border-gray-200 font-medium whitespace-nowrap">
                               Start Date
                             </th>
-                            <th className="px-3 py-2 border-b border-gray-200 font-medium">
+                            <th className="w-[9%] px-2 py-2 border-b border-gray-200 font-medium whitespace-nowrap">
                               End Date
                             </th>
-                            <th className="px-3 py-2 border-b border-gray-200 font-medium">
+                            <th className="w-[11%] px-2 py-2 border-b border-gray-200 font-medium">
+                              Assigned By
+                            </th>
+                            <th className="w-[11%] px-2 py-2 border-b border-gray-200 font-medium">
                               Submitted By
                             </th>
-                            <th className="px-3 py-2 border-b border-gray-200 font-medium text-center">
+                            <th className="w-[7%] px-2 py-2 border-b border-gray-200 font-medium text-center">
                               Progress
                             </th>
-                            <th className="px-3 py-2 border-b border-gray-200 font-medium">
+                            <th className="w-[16%] px-2 py-2 border-b border-gray-200 font-medium">
                               Remarks
                             </th>
                           </tr>
                         </thead>
                         <tbody>
-                          {verifyReports.map((report, idx) => (
-                            <tr
-                              key={report.reportId || idx}
-                              className="hover:bg-gray-50 border-b border-gray-100"
-                            >
-                              <td className="px-3 py-2 text-center">
-                                {idx + 1}
-                              </td>
-                              <td className="px-3 py-2 font-medium text-gray-700">
-                                {report._projectName}
-                              </td>
-                              <td className="px-3 py-2 text-gray-900">
-                                {report.taskName || report.activityName || "-"}
-                              </td>
-                              <td className="px-3 py-2 text-gray-700 whitespace-nowrap">
-                                {formatDateDDMMYYYY(report.taskStartDate)}
-                              </td>
-                              <td className="px-3 py-2 text-gray-700 whitespace-nowrap">
-                                {formatDateDDMMYYYY(report.taskEndDate)}
-                              </td>
-                              <td className="px-3 py-2 text-gray-700">
-                                {(() => {
-                                  const emp = employeesList.find(
-                                    (e) =>
-                                      e.employeeId === report.employeeID ||
-                                      e.userName === report.employeeID,
-                                  );
-                                  return (
-                                    emp?.employeeName ||
-                                    emp?.name ||
-                                    report.employeeName ||
-                                    report.employeeID ||
-                                    report.employeeId ||
-                                    "-"
-                                  );
-                                })()}
-                              </td>
-                              <td className="px-3 py-2 text-center">
-                                {report.progress ?? report.percentage ?? 0}%
-                              </td>
-                              <td
-                                className="px-3 py-2 text-gray-600 max-w-[14vw] truncate"
-                                title={report.outcome || report.remarks || "-"}
+                          {verifyReports.map((report, idx) => {
+                            const assignedByEmp = employeesList.find(
+                              (e) =>
+                                getEmpId(e) === report.assignedBy ||
+                                e.userName === report.assignedBy,
+                            );
+                            const assignedByName = assignedByEmp
+                              ? getEmpName(assignedByEmp)
+                              : report.assignedBy || "-";
+                            const emp = employeesList.find(
+                              (e) =>
+                                getEmpId(e) === report.employeeID ||
+                                getEmpId(e) === report.employeeId ||
+                                e.userName === report.employeeID,
+                            );
+                            const submittedByName = emp
+                              ? getEmpName(emp)
+                              : report.employeeName ||
+                                report.employeeID ||
+                                report.employeeId ||
+                                "-";
+                            const taskTitle =
+                              report.taskName || report.activityName || "-";
+                            const remarkText =
+                              report.outcome || report.remarks || "-";
+
+                            return (
+                              <tr
+                                key={report.reportId || idx}
+                                className="hover:bg-gray-50 border-b border-gray-100 align-top"
                               >
-                                {report.outcome || report.remarks || "-"}
-                              </td>
-                            </tr>
-                          ))}
+                                <td className="px-2 py-2 text-center">
+                                  {idx + 1}
+                                </td>
+                                <td
+                                  className="px-2 py-2 font-medium text-gray-700 truncate"
+                                  title={report._projectName}
+                                >
+                                  {report._projectName}
+                                </td>
+                                <td className="px-2 py-2 text-gray-900">
+                                  <div
+                                    className="line-clamp-2 break-words"
+                                    title={taskTitle}
+                                  >
+                                    {taskTitle}
+                                  </div>
+                                </td>
+                                <td className="px-2 py-2 text-gray-700 whitespace-nowrap">
+                                  {formatDateDDMMYYYY(report.taskStartDate)}
+                                </td>
+                                <td className="px-2 py-2 text-gray-700 whitespace-nowrap">
+                                  {formatDateDDMMYYYY(report.taskEndDate)}
+                                </td>
+                                <td
+                                  className="px-2 py-2 text-gray-700 truncate"
+                                  title={assignedByName}
+                                >
+                                  {assignedByName}
+                                </td>
+                                <td
+                                  className="px-2 py-2 text-gray-700 truncate"
+                                  title={submittedByName}
+                                >
+                                  {submittedByName}
+                                </td>
+                                <td className="px-2 py-2 text-center">
+                                  {report.progress ?? report.percentage ?? 0}%
+                                </td>
+                                <td className="px-2 py-2 text-gray-600">
+                                  <div
+                                    className="line-clamp-2 break-words"
+                                    title={remarkText}
+                                  >
+                                    {remarkText}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>

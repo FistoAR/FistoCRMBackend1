@@ -2177,6 +2177,18 @@ export default function AddTask({
                                   ? "Select Employee"
                                   : "Select Department First"}
                               </option>
+                              {task.employees &&
+                                !getEmployeesByDepartment(task.department).some(
+                                  (emp) =>
+                                    String(emp.id) === String(task.employees),
+                                ) && (
+                                  <option value={task.employees}>
+                                    {getEmployeeById(task.employees)?.name ||
+                                      task.employeeName ||
+                                      task.assignedTo?.name ||
+                                      task.employees}
+                                  </option>
+                                )}
                                 {task.department &&
                                   getEmployeesByDepartment(task.department)
                                     .filter((emp) => {
