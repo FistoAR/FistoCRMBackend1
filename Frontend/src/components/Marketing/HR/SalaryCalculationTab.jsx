@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Calendar, ArrowLeft, Eye, User, Search, RotateCcw, ChevronLeft, ChevronRight, Download, ChevronDown, FileText, FileSpreadsheet, ArrowUpDown } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -32,8 +33,139 @@ const SalaryCalculationTab = ({
   const [sortBy, setSortBy] = useState("doj-asc");
   const [reportsSortBy, setReportsSortBy] = useState("doj-asc");
 
-  // Tab State: "salary" | "reports"
-  const [activeTab, setActiveTab] = useState("salary");
+  // Tab State: "salary" | "reports" | "employeeSalary"
+  const [searchParams, setSearchParams] = useSearchParams();
+  const validTabs = ["salary", "reports", "employeeSalary"];
+  const initialTab = validTabs.includes(searchParams.get("tab"))
+    ? searchParams.get("tab")
+    : "salary";
+  const [activeTab, setActiveTabState] = useState(initialTab);
+
+  const setActiveTab = (tab) => {
+    setActiveTabState(tab);
+    setSearchParams({ tab }, { replace: true });
+  };
+
+  useEffect(() => {
+    const urlTab = searchParams.get("tab");
+    if (validTabs.includes(urlTab) && urlTab !== activeTab) {
+      setActiveTabState(urlTab);
+    }
+  }, [searchParams]);
+
+  // Employee Basic Pay State
+  const [basicPayEmployees, setBasicPayEmployees] = useState([]);
+  const [loadingBasicPay, setLoadingBasicPay] = useState(false);
+  const [basicPayInputs, setBasicPayInputs] = useState({});
+  const [savingBasicPayId, setSavingBasicPayId] = useState(null);
+  const [basicPaySearch, setBasicPaySearch] = useState("");
+  const [basicPayDeptFilter, setBasicPayDeptFilter] = useState("all");
+  const [basicPaySort, setBasicPaySort] = useState({
+    key: "join_date",
+    direction: "asc",
+  });
+  const [historyModalEmp, setHistoryModalEmp] = useState(null);
+
+  const handleBasicPaySort = (key) => {
+    setBasicPaySort((prev) => ({
+      key,
+      direction:
+        prev.key === key && prev.direction === "asc" ? "desc" : "asc",
+    }));
+  };
+  const [deletingHistoryId, setDeletingHistoryId] = useState(null);
+
+  const fetchEmployeeBasicPay = async () => {
+    setLoadingBasicPay(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/salary-calculation/employee-basic-pay`);
+      const data = await res.json();
+      if (data.success) {
+        setBasicPayEmployees(data.employees || []);
+        const inputs = {};
+        (data.employees || []).forEach((emp) => {
+          inputs[emp.employee_id] = emp.basic_pay || "";
+        });
+        setBasicPayInputs(inputs);
+      }
+    } catch (err) {
+      console.error("Failed to fetch employee basic pay:", err);
+    } finally {
+      setLoadingBasicPay(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchEmployeeBasicPay();
+  }, []);
+
+  const defaultBasicPayMap = useMemo(() => {
+    const map = {};
+    basicPayEmployees.forEach((emp) => {
+      map[emp.employee_id] = emp.basic_pay || 0;
+    });
+    return map;
+  }, [basicPayEmployees]);
+
+  const handleSaveBasicPay = async (empId) => {
+    const val = basicPayInputs[empId];
+    if (val === "" || val === undefined || isNaN(Number(val)) || Number(val) < 0) {
+      triggerToast("Error", "Please enter a valid basic pay amount");
+      return;
+    }
+    setSavingBasicPayId(empId);
+    try {
+      const userData = sessionStorage.getItem("user") || localStorage.getItem("user");
+      const currentUser = userData ? JSON.parse(userData) : {};
+      const res = await fetch(`${API_BASE_URL}/salary-calculation/employee-basic-pay`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          employee_id: empId,
+          basic_pay: Number(val),
+          updated_by: currentUser.employeeName || currentUser.userName || "",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || "Failed to save basic pay");
+      }
+      triggerToast("Success", "Basic pay saved successfully");
+      await fetchEmployeeBasicPay();
+    } catch (err) {
+      triggerToast("Error", err.message || "Failed to save basic pay");
+    } finally {
+      setSavingBasicPayId(null);
+    }
+  };
+
+  const handleDeleteBasicPayHistory = async (historyId) => {
+    setDeletingHistoryId(historyId);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/salary-calculation/employee-basic-pay/history/${historyId}`,
+        { method: "DELETE" },
+      );
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || "Failed to delete history");
+      }
+      triggerToast("Success", "History entry deleted");
+      setHistoryModalEmp((prev) =>
+        prev
+          ? {
+              ...prev,
+              history: prev.history.filter((h) => h.id !== historyId),
+            }
+          : null,
+      );
+      await fetchEmployeeBasicPay();
+    } catch (err) {
+      triggerToast("Error", err.message || "Failed to delete history");
+    } finally {
+      setDeletingHistoryId(null);
+    }
+  };
 
   // Helper for previous completed month (e.g. Current = July 2026 -> "2026-06")
   const getPreviousCompletedMonthYearString = () => {
@@ -843,10 +975,239 @@ const SalaryCalculationTab = ({
           >
             Reports
           </button>
+          <button
+            onClick={() => setActiveTab("employeeSalary")}
+            className={`px-[1.2vw] py-[0.5vw] text-[0.85vw] font-medium transition-all duration-150 rounded-t-lg border-b-2 cursor-pointer ${
+              activeTab === "employeeSalary"
+                ? "border-blue-600 text-blue-600 bg-white shadow-xs"
+                : "border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-100/50"
+            }`}
+          >
+            Employee Salary
+          </button>
         </div>
       </div>
 
-      {activeTab === "salary" ? (
+      {activeTab === "employeeSalary" ? (
+        <div className="flex-1 flex flex-col min-h-0 p-[1vw] gap-[0.8vw]">
+          <div className="flex items-center justify-between gap-[0.8vw]">
+            <h3 className="text-[0.95vw] font-semibold text-gray-800">
+              Employee Basic Pay
+            </h3>
+            <div className="flex items-center gap-[0.6vw]">
+              <select
+                value={basicPayDeptFilter}
+                onChange={(e) => setBasicPayDeptFilter(e.target.value)}
+                className="px-[0.7vw] py-[0.35vw] border border-gray-300 rounded-lg text-[0.8vw] bg-white focus:outline-none focus:border-blue-500"
+              >
+                <option value="all">All Departments</option>
+                {Array.from(
+                  new Set(
+                    basicPayEmployees
+                      .map((e) => e.designation)
+                      .filter(Boolean),
+                  ),
+                )
+                  .sort()
+                  .map((dept) => (
+                    <option key={dept} value={dept}>
+                      {dept}
+                    </option>
+                  ))}
+              </select>
+              <input
+                type="text"
+                placeholder="Search employee name or ID..."
+                value={basicPaySearch}
+                onChange={(e) => setBasicPaySearch(e.target.value)}
+                className="px-[0.8vw] py-[0.35vw] border border-gray-300 rounded-lg text-[0.8vw] w-[18vw] focus:outline-none focus:border-blue-500"
+              />
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto border border-gray-200 rounded-lg">
+            {loadingBasicPay ? (
+              <div className="p-4 space-y-3 animate-pulse">
+                <div className="h-10 bg-gray-200 rounded-lg w-full" />
+                <div className="h-10 bg-gray-200 rounded-lg w-full" />
+                <div className="h-10 bg-gray-200 rounded-lg w-full" />
+              </div>
+            ) : (
+              <table className="min-w-full text-[0.78vw]">
+                <thead className="bg-[#E2EBFF] text-gray-800 sticky top-0 z-10">
+                  <tr>
+                    <th className="px-[0.8vw] py-[0.5vw] border-b border-gray-200 text-center font-medium">
+                      S.No
+                    </th>
+                    <th
+                      onClick={() => handleBasicPaySort("employee_id")}
+                      className="px-[0.8vw] py-[0.5vw] border-b border-gray-200 text-left font-medium cursor-pointer select-none hover:bg-blue-100/60"
+                    >
+                      <div className="flex items-center gap-1">
+                        Employee ID
+                        <ArrowUpDown className="w-[0.75vw] h-[0.75vw] text-gray-500" />
+                      </div>
+                    </th>
+                    <th
+                      onClick={() => handleBasicPaySort("employee_name")}
+                      className="px-[0.8vw] py-[0.5vw] border-b border-gray-200 text-left font-medium cursor-pointer select-none hover:bg-blue-100/60"
+                    >
+                      <div className="flex items-center gap-1">
+                        Employee Name
+                        <ArrowUpDown className="w-[0.75vw] h-[0.75vw] text-gray-500" />
+                      </div>
+                    </th>
+                    <th
+                      onClick={() => handleBasicPaySort("designation")}
+                      className="px-[0.8vw] py-[0.5vw] border-b border-gray-200 text-left font-medium cursor-pointer select-none hover:bg-blue-100/60"
+                    >
+                      <div className="flex items-center gap-1">
+                        Designation
+                        <ArrowUpDown className="w-[0.75vw] h-[0.75vw] text-gray-500" />
+                      </div>
+                    </th>
+                    <th
+                      onClick={() => handleBasicPaySort("join_date")}
+                      className="px-[0.8vw] py-[0.5vw] border-b border-gray-200 text-left font-medium whitespace-nowrap cursor-pointer select-none hover:bg-blue-100/60"
+                    >
+                      <div className="flex items-center gap-1">
+                        Date of Joining
+                        <ArrowUpDown className="w-[0.75vw] h-[0.75vw] text-gray-500" />
+                      </div>
+                    </th>
+                    <th
+                      onClick={() => handleBasicPaySort("basic_pay")}
+                      className="px-[0.8vw] py-[0.5vw] border-b border-gray-200 text-left font-medium cursor-pointer select-none hover:bg-blue-100/60"
+                    >
+                      <div className="flex items-center gap-1">
+                        Basic Pay (₹)
+                        <ArrowUpDown className="w-[0.75vw] h-[0.75vw] text-gray-500" />
+                      </div>
+                    </th>
+                    <th className="px-[0.8vw] py-[0.5vw] border-b border-gray-200 text-center font-medium">
+                      Action
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {basicPayEmployees
+                    .filter((emp) => {
+                      if (
+                        basicPayDeptFilter !== "all" &&
+                        emp.designation !== basicPayDeptFilter
+                      ) {
+                        return false;
+                      }
+                      const q = basicPaySearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        (emp.employee_name || "").toLowerCase().includes(q) ||
+                        (emp.employee_id || "").toLowerCase().includes(q) ||
+                        (emp.designation || "").toLowerCase().includes(q)
+                      );
+                    })
+                    .sort((a, b) => {
+                      const dir = basicPaySort.direction === "asc" ? 1 : -1;
+                      const k = basicPaySort.key;
+                      if (k === "join_date") {
+                        const ta = a.join_date ? new Date(a.join_date).getTime() : Infinity;
+                        const tb = b.join_date ? new Date(b.join_date).getTime() : Infinity;
+                        return (ta - tb) * dir;
+                      }
+                      if (k === "basic_pay") {
+                        return ((a.basic_pay || 0) - (b.basic_pay || 0)) * dir;
+                      }
+                      return (
+                        (a[k] || "")
+                          .trim()
+                          .localeCompare((b[k] || "").trim(), undefined, {
+                            sensitivity: "base",
+                          }) * dir
+                      );
+                    })
+                    .map((emp, idx) => (
+                      <tr
+                        key={emp.employee_id}
+                        className="hover:bg-gray-50 border-b border-gray-100"
+                      >
+                        <td className="px-[0.8vw] py-[0.5vw] text-center">
+                          {idx + 1}
+                        </td>
+                        <td className="px-[0.8vw] py-[0.5vw] font-medium text-gray-700">
+                          {emp.employee_id}
+                        </td>
+                        <td className="px-[0.8vw] py-[0.5vw] text-gray-900">
+                          <div className="flex items-center gap-[0.5vw]">
+                            {emp.profile_url ? (
+                              <img
+                                src={
+                                  emp.profile_url.startsWith("http")
+                                    ? emp.profile_url
+                                    : `${import.meta.env.VITE_API_BASE_URL?.replace(/\/api$/, "") || ""}${emp.profile_url}`
+                                }
+                                alt={emp.employee_name}
+                                className="w-[1.8vw] h-[1.8vw] rounded-full object-cover border border-gray-200 flex-shrink-0"
+                              />
+                            ) : (
+                              <div className="w-[1.8vw] h-[1.8vw] rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-[0.7vw] font-semibold flex-shrink-0">
+                                {(emp.employee_name || "?").charAt(0).toUpperCase()}
+                              </div>
+                            )}
+                            <span>{emp.employee_name}</span>
+                          </div>
+                        </td>
+                        <td className="px-[0.8vw] py-[0.5vw] text-gray-600">
+                          {emp.designation || "-"}
+                        </td>
+                        <td className="px-[0.8vw] py-[0.5vw] text-gray-600 whitespace-nowrap">
+                          {emp.join_date
+                            ? new Date(emp.join_date).toLocaleDateString("en-GB")
+                            : "-"}
+                        </td>
+                        <td className="px-[0.8vw] py-[0.5vw]">
+                          <input
+                            type="number"
+                            min="0"
+                            value={basicPayInputs[emp.employee_id] ?? ""}
+                            onChange={(e) =>
+                              setBasicPayInputs((prev) => ({
+                                ...prev,
+                                [emp.employee_id]: e.target.value,
+                              }))
+                            }
+                            placeholder="Enter basic pay"
+                            className="px-[0.6vw] py-[0.25vw] border border-gray-300 rounded text-[0.78vw] w-[9vw] focus:outline-none focus:border-blue-500"
+                          />
+                        </td>
+                        <td className="px-[0.8vw] py-[0.5vw] text-center">
+                          <div className="flex items-center justify-center gap-[0.5vw]">
+                            <button
+                              type="button"
+                              disabled={savingBasicPayId === emp.employee_id}
+                              onClick={() => handleSaveBasicPay(emp.employee_id)}
+                              className="px-[0.8vw] py-[0.25vw] bg-blue-600 hover:bg-blue-700 text-white rounded-full text-[0.74vw] cursor-pointer disabled:opacity-50"
+                            >
+                              {savingBasicPayId === emp.employee_id
+                                ? "Saving..."
+                                : "Save"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setHistoryModalEmp(emp)}
+                              className="px-[0.8vw] py-[0.25vw] bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 rounded-full text-[0.74vw] cursor-pointer"
+                            >
+                              History ({emp.history?.length || 0})
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      ) : activeTab === "salary" ? (
         salaryView === "months" ? (
           <>
             <div className="flex-1 min-h-0">
@@ -1590,6 +1951,11 @@ const SalaryCalculationTab = ({
         currentEmployee={currentEmployee}
         setCurrentEmployee={setCurrentEmployee}
         selectedMonthYear={selectedMonthYear}
+        defaultBasicPay={
+          defaultBasicPayMap[
+            currentEmployee?.employeeId || currentEmployee?.employee_id
+          ] ?? 0
+        }
         showToast={triggerToast}
         onSalaryUpdated={() => {
           if (selectedMonthYear.month && selectedMonthYear.year) {
@@ -1597,6 +1963,101 @@ const SalaryCalculationTab = ({
           }
         }}
       />
+      {historyModalEmp && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-[1px] flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-xl w-[46vw] max-h-[75vh] flex flex-col overflow-hidden">
+            <div className="flex justify-between items-center px-[1.2vw] py-[0.8vw] border-b border-gray-200 bg-[#E2EBFF]">
+              <h3 className="text-[0.95vw] font-semibold text-gray-900">
+                Basic Pay History — {historyModalEmp.employee_name} (
+                {historyModalEmp.employee_id})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setHistoryModalEmp(null)}
+                className="text-gray-600 hover:text-gray-900 text-[1vw] font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="p-[1vw] overflow-y-auto flex-1">
+              {!historyModalEmp.history || historyModalEmp.history.length === 0 ? (
+                <div className="text-center py-[2.5vw] text-gray-500 text-[0.82vw]">
+                  No update history found.
+                </div>
+              ) : (
+                <table className="min-w-full text-[0.76vw] border border-gray-200">
+                  <thead className="bg-gray-100 text-left">
+                    <tr>
+                      <th className="px-3 py-2 border-b border-gray-200 font-medium">
+                        S.No
+                      </th>
+                      <th className="px-3 py-2 border-b border-gray-200 font-medium">
+                        Previous Pay
+                      </th>
+                      <th className="px-3 py-2 border-b border-gray-200 font-medium">
+                        New Pay
+                      </th>
+                      <th className="px-3 py-2 border-b border-gray-200 font-medium">
+                        Updated By
+                      </th>
+                      <th className="px-3 py-2 border-b border-gray-200 font-medium">
+                        Updated At
+                      </th>
+                      <th className="px-3 py-2 border-b border-gray-200 font-medium text-center">
+                        Action
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {historyModalEmp.history.map((h, i) => (
+                      <tr key={h.id} className="hover:bg-gray-50 border-b border-gray-100">
+                        <td className="px-3 py-2 text-center">{i + 1}</td>
+                        <td className="px-3 py-2">₹{h.previous_basic_pay}</td>
+                        <td className="px-3 py-2 font-medium text-green-700">
+                          ₹{h.new_basic_pay}
+                        </td>
+                        <td className="px-3 py-2">{h.updated_by || "-"}</td>
+                        <td className="px-3 py-2 whitespace-nowrap">
+                          {h.updated_at
+                            ? new Date(h.updated_at).toLocaleString("en-GB", {
+                                timeZone: "Asia/Kolkata",
+                                day: "2-digit",
+                                month: "2-digit",
+                                year: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                hour12: false,
+                              })
+                            : "-"}
+                        </td>
+                        <td className="px-3 py-2 text-center">
+                          <button
+                            type="button"
+                            disabled={deletingHistoryId === h.id}
+                            onClick={() => handleDeleteBasicPayHistory(h.id)}
+                            className="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-[0.72vw] cursor-pointer disabled:opacity-50"
+                          >
+                            {deletingHistoryId === h.id ? "Deleting..." : "Delete"}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+            <div className="flex justify-end px-[1.2vw] py-[0.7vw] border-t border-gray-200 bg-gray-50">
+              <button
+                type="button"
+                onClick={() => setHistoryModalEmp(null)}
+                className="px-4 py-1.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-100 text-gray-700 text-[0.78vw] cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

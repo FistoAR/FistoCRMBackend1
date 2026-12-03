@@ -341,12 +341,18 @@ const Maid = () => {
   };
 
   // Toggle task check
+  const [taskReportDate, setTaskReportDate] = useState(() =>
+    formatDateKey(new Date()),
+  );
+
   const toggleTaskCheck = async (taskId, checkIndex, weekKey, currentValue) => {
     const taskKey = `${weekKey}-${taskId}-${checkIndex}`;
     setSavingTask(taskKey);
 
     try {
-      const completedDate = currentValue ? null : formatDateKey(new Date());
+      const completedDate = currentValue
+        ? null
+        : taskReportDate || formatDateKey(new Date());
 
       const response = await fetch(`${API_URL}/maid/tasks`, {
         method: "POST",
@@ -1461,6 +1467,18 @@ const Maid = () => {
                 <p className="text-[0.85vw] text-gray-500">{getMonthYear()}</p>
               </div>
               <div className="flex items-center gap-[0.8vw]">
+                <div className="flex items-center gap-[0.4vw]">
+                  <label className="text-[0.8vw] text-gray-600 font-medium">
+                    Date:
+                  </label>
+                  <input
+                    type="date"
+                    value={taskReportDate}
+                    max={formatDateKey(new Date())}
+                    onChange={(e) => setTaskReportDate(e.target.value)}
+                    className="px-[0.5vw] py-[0.25vw] border border-gray-300 rounded-lg text-[0.8vw] text-gray-700 focus:outline-none focus:border-purple-500"
+                  />
+                </div>
                 <div className="flex items-center gap-[0.3vw] bg-purple-100 px-[0.8vw] py-[0.3vw] rounded-full">
                   <span className="text-[0.85vw] text-purple-700 font-medium">
                     Monthly Progress: {getMonthlyTaskProgress().totalCompleted}/{getMonthlyTaskProgress().totalRequired} (

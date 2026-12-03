@@ -10,6 +10,7 @@ const SalaryModal = ({
   currentEmployee,
   setCurrentEmployee,
   selectedMonthYear,
+  defaultBasicPay = 0,
   showToast,
   onSalaryUpdated,
 }) => {
@@ -60,7 +61,9 @@ const SalaryModal = ({
         employee_name: currentEmployee.employeeName || currentEmployee.employee_name || "",
         designation: currentEmployee.designation || "",
         job_role: currentEmployee.jobRole || currentEmployee.job_role || "",
-        basic_salary: currentEmployee.salaryData?.basicSalary || currentEmployee.basic_salary || 0,
+        basic_salary: currentEmployee.salaryData
+          ? currentEmployee.salaryData.basicSalary || 0
+          : defaultBasicPay || currentEmployee.basic_salary || 0,
         month: selectedMonthYear?.month || new Date().getMonth() + 1,
         // Fetch leave days from salaryData
         total_leave_days: currentEmployee.salaryData?.totalLeaveDays || currentEmployee.total_leave_days || 0,

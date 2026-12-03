@@ -901,8 +901,8 @@ router.get("/reports", async (req, res) => {
     } else if (status === "all") {
       // No working_status filter
     } else {
-      // Default: Active
-      whereClause += " AND ed.working_status = 'Active'";
+      // Default: Active (plus any relieved/inactive employee who has a salary record for that period)
+      whereClause += " AND (ed.working_status = 'Active' OR sc.id IS NOT NULL)";
     }
 
     let whereQueryParams = [];
@@ -976,6 +976,147 @@ router.get("/reports", async (req, res) => {
   } catch (err) {
     console.error("Get reports error:", err);
     res.status(500).json({ success: false, error: "Failed to fetch salary reports" });
+  }
+});
+
+// ========== EMPLOYEE BASIC PAY & HISTORY ==========
+const ensureBasicPayTables = async () => {
+  await queryWithRetry(`
+    CREATE TABLE IF NOT EXISTS employee_basic_salary (
+      employee_id VARCHAR(50) PRIMARY KEY,
+      basic_pay DECIMAL(12, 2) NOT NULL DEFAULT 0,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )
+  `);
+  await queryWithRetry(`
+    CREATE TABLE IF NOT EXISTS employee_basic_salary_history (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      employee_id VARCHAR(50) NOT NULL,
+      previous_basic_pay DECIMAL(12, 2) DEFAULT 0,
+      new_basic_pay DECIMAL(12, 2) NOT NULL,
+      updated_by VARCHAR(100) DEFAULT '',
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+};
+
+router.get("/employee-basic-pay", async (req, res) => {
+  try {
+    await ensureBasicPayTables();
+    const employees = await queryWithRetry(`
+      SELECT
+        e.employee_id,
+        e.employee_name,
+        e.designation,
+        e.employment_type,
+        e.working_status,
+        e.join_date,
+        e.intern_start_date,
+        e.profile_url,
+        COALESCE(b.basic_pay, 0) AS basic_pay,
+        b.updated_at AS basic_pay_updated_at
+      FROM employees_details e
+      LEFT JOIN employee_basic_salary b ON e.employee_id = b.employee_id
+      WHERE e.working_status = 'Active'
+    `);
+
+    const historyRows = await queryWithRetry(`
+      SELECT id, employee_id, previous_basic_pay, new_basic_pay, updated_by, updated_at
+      FROM employee_basic_salary_history
+      ORDER BY updated_at DESC, id DESC
+    `);
+
+    const historyMap = new Map();
+    for (const row of historyRows) {
+      if (!historyMap.has(row.employee_id)) {
+        historyMap.set(row.employee_id, []);
+      }
+      historyMap.get(row.employee_id).push({
+        id: row.id,
+        previous_basic_pay: parseFloat(row.previous_basic_pay || 0),
+        new_basic_pay: parseFloat(row.new_basic_pay || 0),
+        updated_by: row.updated_by || "",
+        updated_at: row.updated_at,
+      });
+    }
+
+    const data = employees
+      .map((emp) => {
+        const effectiveJoinDate = getEarliestJoinDate(
+          emp.join_date,
+          emp.intern_start_date,
+        );
+        return {
+          employee_id: emp.employee_id,
+          employee_name: emp.employee_name,
+          designation: emp.designation,
+          employment_type: emp.employment_type,
+          working_status: emp.working_status,
+          join_date: effectiveJoinDate,
+          profile_url: emp.profile_url || "",
+          basic_pay: parseFloat(emp.basic_pay || 0),
+          updated_at: emp.basic_pay_updated_at,
+          history: historyMap.get(emp.employee_id) || [],
+        };
+      })
+      .sort((a, b) => {
+        const ta = a.join_date ? new Date(a.join_date).getTime() : Infinity;
+        const tb = b.join_date ? new Date(b.join_date).getTime() : Infinity;
+        if (ta !== tb) return ta - tb;
+        return (a.employee_name || "").localeCompare(b.employee_name || "");
+      });
+
+    res.json({ success: true, employees: data });
+  } catch (err) {
+    console.error("Get employee basic pay error:", err);
+    res.status(500).json({ success: false, message: "Failed to fetch employee basic pay" });
+  }
+});
+
+router.post("/employee-basic-pay", async (req, res) => {
+  try {
+    await ensureBasicPayTables();
+    const { employee_id, basic_pay, updated_by } = req.body;
+    if (!employee_id || basic_pay === undefined || basic_pay === null || isNaN(Number(basic_pay))) {
+      return res.status(400).json({ success: false, message: "Valid employee_id and basic_pay are required" });
+    }
+
+    const newPay = parseFloat(basic_pay);
+    const existing = await queryWithRetry(
+      "SELECT basic_pay FROM employee_basic_salary WHERE employee_id = ?",
+      [employee_id]
+    );
+    const prevPay = existing.length > 0 ? parseFloat(existing[0].basic_pay || 0) : 0;
+
+    await queryWithRetry(
+      `INSERT INTO employee_basic_salary (employee_id, basic_pay)
+       VALUES (?, ?)
+       ON DUPLICATE KEY UPDATE basic_pay = VALUES(basic_pay)`,
+      [employee_id, newPay]
+    );
+
+    await queryWithRetry(
+      `INSERT INTO employee_basic_salary_history (employee_id, previous_basic_pay, new_basic_pay, updated_by)
+       VALUES (?, ?, ?, ?)`,
+      [employee_id, prevPay, newPay, updated_by || ""]
+    );
+
+    res.json({ success: true, message: "Basic pay saved successfully" });
+  } catch (err) {
+    console.error("Save employee basic pay error:", err);
+    res.status(500).json({ success: false, message: "Failed to save basic pay" });
+  }
+});
+
+router.delete("/employee-basic-pay/history/:id", async (req, res) => {
+  try {
+    await ensureBasicPayTables();
+    const { id } = req.params;
+    await queryWithRetry("DELETE FROM employee_basic_salary_history WHERE id = ?", [id]);
+    res.json({ success: true, message: "History entry deleted" });
+  } catch (err) {
+    console.error("Delete basic pay history error:", err);
+    res.status(500).json({ success: false, message: "Failed to delete history entry" });
   }
 });
 
