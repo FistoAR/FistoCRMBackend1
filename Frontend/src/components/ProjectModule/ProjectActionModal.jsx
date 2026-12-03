@@ -46,6 +46,7 @@ const ProjectActionModal = ({
   const [activeTab, setActiveTab] = useState("correction");
 
   const [verifyReports, setVerifyReports] = useState([]);
+  const [selectedVerifyReportIds, setSelectedVerifyReportIds] = useState([]);
   const [loadingVerifyReports, setLoadingVerifyReports] = useState(false);
   const [verifyingBulkTasks, setVerifyingBulkTasks] = useState(false);
   const [bulkAdminRemarks, setBulkAdminRemarks] = useState("");
@@ -73,10 +74,13 @@ const ProjectActionModal = ({
             }));
         }),
       );
-      setVerifyReports(results.flat());
+      const flatReports = results.flat();
+      setVerifyReports(flatReports);
+      setSelectedVerifyReportIds(flatReports.map((r) => r.reportId));
     } catch (err) {
       console.error("Failed to fetch under-review tasks:", err);
       setVerifyReports([]);
+      setSelectedVerifyReportIds([]);
     } finally {
       setLoadingVerifyReports(false);
     }
@@ -89,13 +93,16 @@ const ProjectActionModal = ({
   }, [isOpen, activeTab, targetProjectIds]);
 
   const handleBulkVerifyProjectTasks = async (action) => {
-    if (verifyReports.length === 0) return;
+    const reportsToVerify = verifyReports.filter((r) =>
+      selectedVerifyReportIds.includes(r.reportId),
+    );
+    if (reportsToVerify.length === 0) return;
     setVerifyingBulkTasks(true);
     try {
       const currentUserId =
         loggedEmpDetails?.userName || loggedEmpDetails?.employeeId || "";
       const responses = await Promise.all(
-        verifyReports.map((report) =>
+        reportsToVerify.map((report) =>
           fetch(
             `${import.meta.env.VITE_API_BASE_URL}/tasksReports/verify/${
               report.reportId
@@ -1451,13 +1458,34 @@ const ProjectActionModal = ({
                       <table className="w-full table-fixed text-[0.74vw]">
                         <thead className="bg-gray-100 text-left sticky top-0 z-10">
                           <tr>
+                            <th className="w-[4%] px-2 py-2 border-b border-gray-200 font-medium text-center">
+                              <input
+                                type="checkbox"
+                                className="cursor-pointer"
+                                checked={
+                                  verifyReports.length > 0 &&
+                                  selectedVerifyReportIds.length ===
+                                    verifyReports.length
+                                }
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    setSelectedVerifyReportIds(
+                                      verifyReports.map((r) => r.reportId),
+                                    );
+                                  } else {
+                                    setSelectedVerifyReportIds([]);
+                                  }
+                                }}
+                                title="Select all"
+                              />
+                            </th>
                             <th className="w-[5%] px-2 py-2 border-b border-gray-200 font-medium text-center">
                               S.No
                             </th>
                             <th className="w-[12%] px-2 py-2 border-b border-gray-200 font-medium">
                               Project
                             </th>
-                            <th className="w-[20%] px-2 py-2 border-b border-gray-200 font-medium">
+                            <th className="w-[19%] px-2 py-2 border-b border-gray-200 font-medium">
                               Task / Activity
                             </th>
                             <th className="w-[9%] px-2 py-2 border-b border-gray-200 font-medium whitespace-nowrap">
@@ -1512,6 +1540,24 @@ const ProjectActionModal = ({
                                 key={report.reportId || idx}
                                 className="hover:bg-gray-50 border-b border-gray-100 align-top"
                               >
+                                <td className="px-2 py-2 text-center">
+                                  <input
+                                    type="checkbox"
+                                    className="cursor-pointer"
+                                    checked={selectedVerifyReportIds.includes(
+                                      report.reportId,
+                                    )}
+                                    onChange={() => {
+                                      setSelectedVerifyReportIds((prev) =>
+                                        prev.includes(report.reportId)
+                                          ? prev.filter(
+                                              (id) => id !== report.reportId,
+                                            )
+                                          : [...prev, report.reportId],
+                                      );
+                                    }}
+                                  />
+                                </td>
                                 <td className="px-2 py-2 text-center">
                                   {idx + 1}
                                 </td>
@@ -1585,24 +1631,32 @@ const ProjectActionModal = ({
                         disabled={
                           verifyingBulkTasks ||
                           loadingVerifyReports ||
-                          verifyReports.length === 0
+                          selectedVerifyReportIds.length === 0
                         }
                         onClick={() => handleBulkVerifyProjectTasks("rejected")}
                         className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[0.8vw] font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        {verifyingBulkTasks ? "Processing..." : "Verify Reject All"}
+                        {verifyingBulkTasks
+                          ? "Processing..."
+                          : selectedVerifyReportIds.length === verifyReports.length
+                            ? "Verify Reject All"
+                            : `Verify Reject (${selectedVerifyReportIds.length})`}
                       </button>
                       <button
                         type="button"
                         disabled={
                           verifyingBulkTasks ||
                           loadingVerifyReports ||
-                          verifyReports.length === 0
+                          selectedVerifyReportIds.length === 0
                         }
                         onClick={() => handleBulkVerifyProjectTasks("approved")}
                         className="px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white text-[0.8vw] font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        {verifyingBulkTasks ? "Processing..." : "Verify Accept All"}
+                        {verifyingBulkTasks
+                          ? "Processing..."
+                          : selectedVerifyReportIds.length === verifyReports.length
+                            ? "Verify Accept All"
+                            : `Verify Accept (${selectedVerifyReportIds.length})`}
                       </button>
                     </div>
                   </div>
