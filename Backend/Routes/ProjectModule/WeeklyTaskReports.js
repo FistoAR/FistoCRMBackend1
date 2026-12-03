@@ -107,53 +107,144 @@ router.get("/auto-fill", async (req, res) => {
     const projectMap = new Map(projects.map((p) => [String(p._id), p.projectName || ""]));
     const taskMap = new Map(tasks.map((t) => [String(t._id), t.taskName || ""]));
 
-    const autoPreviousItems = combinedPrev.map((r) => ({
-      title: taskMap.get(String(r.taskId)) || "Task Report",
-      projectName: projectMap.get(String(r.projectId)) || "",
-      taskId: String(r.taskId || ""),
-      status: r.status || "Completed",
-      outcome: r.outcome || "",
-      priority: "Medium",
-      isAutoPulled: true,
-      isFromPending: false,
-    }));
+    const toIstIsoDate = (dt) => {
+      if (!dt) return "";
+      const ist = new Date(new Date(dt).getTime() + IST_OFFSET_MS);
+      return ist.toISOString().slice(0, 10);
+    };
 
-    // 3. Pull pending / in-progress tasks assigned to this employee
-    const pendingTasksRaw = await Tasks.find({
-      $or: [
-        { employee: employeeID },
-        { "activities.employee": employeeID },
-      ],
-      status: { $nin: ["Completed", "completed", "Done", "done"] },
+    const groupedPrevMap = new Map();
+    for (const r of combinedPrev) {
+      const key = `${String(r.projectId || "")}::${String(r.taskId || "")}`;
+      const iso = toIstIsoDate(r.createdAt);
+      if (!groupedPrevMap.has(key)) {
+        groupedPrevMap.set(key, {
+          title: taskMap.get(String(r.taskId)) || "Task Report",
+          projectName: projectMap.get(String(r.projectId)) || "",
+          taskId: String(r.taskId || ""),
+          fromDate: iso,
+          toDate: iso,
+          status: r.status || "Completed",
+          outcomes: r.outcome ? [String(r.outcome).trim()] : [],
+          priority: "Medium",
+          isAutoPulled: true,
+          isFromPending: false,
+        });
+      } else {
+        const entry = groupedPrevMap.get(key);
+        if (iso && (!entry.fromDate || iso < entry.fromDate)) entry.fromDate = iso;
+        if (iso && (!entry.toDate || iso > entry.toDate)) entry.toDate = iso;
+        if (r.outcome && String(r.outcome).trim()) {
+          entry.outcomes.push(String(r.outcome).trim());
+        }
+        if (r.status) entry.status = r.status;
+      }
+    }
+
+    const autoPreviousItems = Array.from(groupedPrevMap.values()).map((entry) => {
+      let days = "";
+      if (entry.fromDate && entry.toDate) {
+        const diff =
+          Math.round(
+            (new Date(entry.toDate + "T00:00:00Z") -
+              new Date(entry.fromDate + "T00:00:00Z")) /
+              (24 * 60 * 60 * 1000),
+          ) + 1;
+        days = diff > 1 ? `${diff} Days` : "1 Day";
+      }
+      const dateText =
+        entry.fromDate && entry.toDate
+          ? entry.fromDate === entry.toDate
+            ? entry.fromDate.split("-").reverse().join("/")
+            : `${entry.fromDate.split("-").reverse().join("/")} to ${entry.toDate.split("-").reverse().join("/")}`
+          : "";
+      return {
+        title: entry.title,
+        projectName: entry.projectName,
+        taskId: entry.taskId,
+        fromDate: entry.fromDate,
+        toDate: entry.toDate,
+        dateText,
+        days,
+        status: entry.status,
+        outcome: entry.outcomes.join("\n"),
+        priority: entry.priority,
+        isAutoPulled: true,
+        isFromPending: false,
+      };
+    });
+
+    // 3. Pull in-progress / overdue tasks from active (in-progress) projects
+    const activeProjects = await Project_Details.find({
+      status: {
+        $in: ["In Progress", "InProgress", "in progress", "Ongoing", "ongoing"],
+        $nin: ["Completed", "completed", "Canceled", "canceled", "Cancelled", "cancelled", "On Hold", "on hold", "Hold", "hold"],
+      },
+      percentage: { $lt: 100 },
     })
-      .select("taskName projectId status priority")
-      .limit(50)
+      .select("_id projectName")
       .lean();
 
-    const pendingProjectIds = [
-      ...new Set(
-        pendingTasksRaw.map((t) => String(t.projectId)).filter(Boolean),
-      ),
-    ];
-    const pendingProjects = pendingProjectIds.length
-      ? await Project_Details.find({ _id: { $in: pendingProjectIds } })
-          .select("projectName")
-          .lean()
-      : [];
+    const activeProjectIds = activeProjects.map((p) => String(p._id));
     const pendingProjectMap = new Map(
-      pendingProjects.map((p) => [String(p._id), p.projectName || ""]),
+      activeProjects.map((p) => [String(p._id), p.projectName || ""]),
     );
 
-    const pendingTasks = pendingTasksRaw.map((t) => ({
-      title: t.taskName || "Untitled Task",
-      projectName: pendingProjectMap.get(String(t.projectId)) || "",
-      taskId: String(t._id),
-      status: t.status || "Pending",
-      outcome: "",
-      priority: t.priority || "Medium",
-      isAutoPulled: false,
-      isFromPending: true,
-    }));
+    const pendingTasksRaw = activeProjectIds.length
+      ? await Tasks.find({
+          projectId: { $in: activeProjectIds },
+          $or: [
+            { employee: employeeID },
+            { "activities.employee": employeeID },
+          ],
+          status: {
+            $in: [
+              "In Progress",
+              "InProgress",
+              "in progress",
+              "Overdue",
+              "overdue",
+            ],
+          },
+          percentage: { $lt: 100 },
+        })
+          .select("taskName projectId status priority startDate endDate")
+          .limit(50)
+          .lean()
+      : [];
+
+    const weekMonIso = toIstIsoDate(weekStart);
+    const weekSatDate = new Date(weekStart.getTime() + 5 * 24 * 60 * 60 * 1000);
+    const weekSatIso = toIstIsoDate(weekSatDate);
+
+    const pendingTasks = pendingTasksRaw.map((t) => {
+      const tStartIso = toIstIsoDate(t.startDate);
+      const tEndIso = toIstIsoDate(t.endDate);
+      const inWeek =
+        tStartIso &&
+        tEndIso &&
+        tStartIso >= weekMonIso &&
+        tEndIso <= toIstIsoDate(weekEnd);
+      const fromDate = inWeek ? tStartIso : weekMonIso;
+      const toDate = inWeek ? tEndIso : weekSatIso;
+      const dateText =
+        fromDate === toDate
+          ? fromDate.split("-").reverse().join("/")
+          : `${fromDate.split("-").reverse().join("/")} to ${toDate.split("-").reverse().join("/")}`;
+      return {
+        title: t.taskName || "Untitled Task",
+        projectName: pendingProjectMap.get(String(t.projectId)) || "",
+        taskId: String(t._id),
+        fromDate,
+        toDate,
+        dateText,
+        status: t.status || "In Progress",
+        outcome: "",
+        priority: t.priority || "Medium",
+        isAutoPulled: false,
+        isFromPending: true,
+      };
+    });
 
     return res.status(200).json({
       success: true,

@@ -334,8 +334,8 @@ const getMenuConfig = () => ({
     { path: "/projects", icon: ProjectIcon, label: "Projects" },
     { path: "/unscheduledTask", icon: MessageIcon, label: "Unscheduled Task" },
     { path: "/taskCalendar", icon: CalendarIcon, label: "Task's Calendar" },
-    { path: "/weeklyReport", icon: AddReportIcon, label: "Weekly Report" },
-    { path: "/weeklyReportsReview", icon: WorkDoneIcon, label: "Weekly Reports Review" },
+    // { path: "/weeklyReport", icon: AddReportIcon, label: "Weekly Report" },
+    // { path: "/weeklyReportsReview", icon: WorkDoneIcon, label: "Weekly Reports Review" },
   ],
   common: [
     { path: "/dashboard", icon: dashboardIcon, label: "Dashboard" },
