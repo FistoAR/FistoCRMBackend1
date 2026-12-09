@@ -1690,11 +1690,11 @@ export default function NotificationsModal({
   return (
     <>
       <div
-        className="fixed inset-0 z-30 bg-black/20"
+        className="fixed inset-0 z-[998] bg-black/20"
         onClick={onClose}
         aria-hidden="true"
       />
-      <div className="absolute top-full right-[-1.2vw] mt-4 w-[40vw] bg-white rounded-xl shadow-2xl border border-gray-200 z-30 flex flex-col max-h-[70vh]">
+      <div className="absolute top-full right-[-1.2vw] mt-4 w-[40vw] bg-white rounded-xl shadow-2xl border border-gray-200 z-[999] flex flex-col max-h-[70vh]">
         <div
           className="absolute -top-2 right-[1.5vw] w-[1.8vw] h-[1.8vw] transform rotate-45 bg-white border-t border-l border-gray-200"
           aria-hidden="true"

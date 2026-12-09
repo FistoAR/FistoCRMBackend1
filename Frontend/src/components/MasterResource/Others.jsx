@@ -512,8 +512,10 @@ export default function NoteComponent() {
         .grid-item { transition: transform 0.15s, opacity 0.15s; position: relative; }
         .grid-item.dragging { opacity: 0.4; transform: scale(0.96); }
         .grid-item.drag-over::before { content: ''; position: absolute; inset: -4px; border: 2px dashed #71717a; border-radius: clamp(10px,0.8vw,14px); pointer-events: none; z-index: 1; }
-        .section-add-btn { background: #fafafa; border: 1px dashed #d4d4d8; border-radius: clamp(4px,0.35vw,7px); color: #71717a; cursor: pointer; font-family: inherit; font-size: clamp(10px,0.68vw,12px); padding: clamp(4px,0.3vw,6px) clamp(8px,0.5vw,10px); font-weight: 500; transition: all 0.15s; display: flex; align-items: center; gap: 4px; }
-        .section-add-btn:hover { background: #f4f4f5; border-color: #a1a1aa; color: #18181b; }
+        .section-add-btn { background: #eff6ff; border: 1px dashed #93c5fd; border-radius: clamp(4px,0.35vw,7px); color: #2563eb; cursor: pointer; font-family: inherit; font-size: clamp(10px,0.68vw,12px); padding: clamp(5px,0.35vw,7px) clamp(8px,0.5vw,10px); font-weight: 600; transition: all 0.15s; display: flex; align-items: center; gap: 4px; }
+        .section-add-btn:hover { background: #dbeafe; border-color: #3b82f6; color: #1d4ed8; }
+        .section-add-section-btn { background: #f5f3ff; border: 1px dashed #c4b5fd; border-radius: clamp(4px,0.35vw,7px); color: #6d28d9; cursor: pointer; font-family: inherit; font-size: clamp(10px,0.68vw,12px); padding: clamp(5px,0.35vw,7px) clamp(8px,0.5vw,10px); font-weight: 600; transition: all 0.15s; display: flex; align-items: center; gap: 4px; }
+        .section-add-section-btn:hover { background: #ede9fe; border-color: #8b5cf6; color: #5b21b6; }
         .edit-badge { display: flex; align-items: center; gap: clamp(2px,0.15vw,4px); background: #f4f4f5; border: 1px solid #d4d4d8; border-radius: clamp(4px,0.3vw,6px); padding: clamp(2px,0.15vw,4px) clamp(6px,0.4vw,10px); font-size: clamp(9px,0.6vw,11px); color: #3f3f46; font-weight: 600; cursor: pointer; transition: all 0.15s; }
         .edit-badge:hover { background: #e4e4e7; border-color: #a1a1aa; }
         .edit-badge.active { background: #18181b; color: white; border-color: #09090b; }
@@ -531,7 +533,7 @@ export default function NoteComponent() {
           alignItems: "center",
           gap: "clamp(8px,1vw,16px)",
           padding: "clamp(8px,0.7vw,12px) clamp(14px,1.5vw,24px)",
-          zIndex: 50,
+          zIndex: 10,
           background: "rgba(255,255,255,0.9)",
           backdropFilter: "blur(16px)",
           borderBottom: "1px solid #e4e4e7",
@@ -619,7 +621,7 @@ export default function NoteComponent() {
       {/* Add Modal */}
       {showAddModal && (
         <div className="modal-overlay" onClick={() => setShowAddModal(false)}>
-          <div className="modal-box" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-box" style={{ padding: "20px 24px" }} onClick={(e) => e.stopPropagation()}>
             <h3
               style={{
                 color: "#09090b",
@@ -634,13 +636,13 @@ export default function NoteComponent() {
               style={{
                 color: "#71717a",
                 fontSize: "clamp(11px,0.78vw,13px)",
-                marginBottom: "clamp(16px,1.5vw,24px)",
+                marginBottom: "12px",
                 lineHeight: 1.5,
               }}
             >
               A default section with Username & Password will be created.
             </p>
-            <div style={{ marginBottom: "clamp(16px,1.5vw,24px)" }}>
+            <div style={{ marginBottom: "14px" }}>
               <label
                 style={{
                   display: "block",
@@ -742,43 +744,6 @@ export default function NoteComponent() {
                 />
               </div>
             ))}
-            {!searchQuery && (
-              <div
-                onClick={() => setShowAddModal(true)}
-                style={{
-                  minHeight: "clamp(80px,12vh,160px)",
-                  borderRadius: "clamp(8px,0.7vw,14px)",
-                  border: "2px dashed #d4d4d8",
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  cursor: "pointer",
-                  transition: "all 0.2s",
-                  background: "rgba(255,255,255,0.3)",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.borderColor = "#a1a1aa";
-                  e.currentTarget.style.background = "rgba(244,244,245,0.5)";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.borderColor = "#d4d4d8";
-                  e.currentTarget.style.background = "rgba(255,255,255,0.3)";
-                }}
-              >
-                <Plus size={28} style={{ color: "#a1a1aa" }} />
-                <span
-                  style={{
-                    fontSize: "clamp(10px,0.72vw,12px)",
-                    color: "#71717a",
-                    fontWeight: 600,
-                    marginTop: "clamp(2px,0.2vw,4px)",
-                  }}
-                >
-                  Add Company
-                </span>
-              </div>
-            )}
           </div>
         </div>
       )}
@@ -1091,7 +1056,7 @@ function ContainerCard({
         >
           <button
             onClick={() => addSectionToContainer(container.id)}
-            className="section-add-btn"
+            className="section-add-section-btn"
             style={{ flex: 1, justifyContent: "center" }}
           >
             <Plus size={12} /> Add Section
@@ -1172,15 +1137,17 @@ function SectionEditor({
         ) : (
           <span
             onClick={(e) => {
-              e.stopPropagation();
-              setEditingTitle(true);
+              if (isEditing) {
+                e.stopPropagation();
+                setEditingTitle(true);
+              }
             }}
             style={{
               flex: 1,
               color: "#18181b",
               fontSize: "clamp(10px,0.72vw,12px)",
               fontWeight: 600,
-              cursor: "text",
+              cursor: isEditing ? "text" : "pointer",
               letterSpacing: "0.01em",
             }}
           >
@@ -1260,7 +1227,7 @@ function FieldEditor({
   isEditing,
   searchQuery,
 }) {
-  const [editingLabel, setEditingLabel] = useState(false);
+  const [editingLabel, setEditingLabel] = useState(!field.label);
   const [revealed, setRevealed] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -1295,7 +1262,7 @@ function FieldEditor({
         background: isHighlighted ? "rgba(0,0,0,0.03)" : "transparent",
       }}
     >
-      {editingLabel && isEditing ? (
+      {editingLabel && (isEditing || !field.label) ? (
         <input
           type="text"
           value={field.label}
@@ -1319,7 +1286,7 @@ function FieldEditor({
         <span
           onClick={() => isEditing && setEditingLabel(true)}
           style={{
-            color: "#52525b",
+            color: "#111827",
             fontSize: "clamp(10px,0.7vw,12px)",
             cursor: isEditing ? "text" : "default",
             whiteSpace: "nowrap",
@@ -1438,10 +1405,10 @@ function FieldEditor({
             background: "#fafafa",
             border: "1px solid #e4e4e7",
             borderRadius: "clamp(3px,0.22vw,5px)",
-            color: "#71717a",
-            fontSize: "clamp(8px,0.52vw,10px)",
+            color: "#3f3f46",
+            fontSize: "clamp(11px,0.7vw,13px)",
             fontFamily: "inherit",
-            padding: "clamp(1px,0.08vw,2px) clamp(2px,0.1vw,3px)",
+            padding: "clamp(3px,0.2vw,5px) clamp(6px,0.4vw,8px)",
             cursor: "pointer",
             outline: "none",
           }}
