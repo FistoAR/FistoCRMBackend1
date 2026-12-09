@@ -256,10 +256,27 @@ export default function NoteComponent() {
       const s = makeSection();
       persist((cs) =>
         cs.map((c) =>
-          c.id === cid ? { ...c, sections: [...c.sections, s] } : c,
+          c.id === cid ? { ...c, sections: [s, ...c.sections] } : c,
         ),
       );
       setExpandedSections((p) => ({ ...p, [s.id]: true }));
+    },
+    [persist],
+  );
+
+  const moveSection = useCallback(
+    (cid, sid, dir) => {
+      persist((cs) =>
+        cs.map((c) => {
+          if (c.id !== cid) return c;
+          const idx = c.sections.findIndex((s) => s.id === sid);
+          const target = idx + dir;
+          if (idx < 0 || target < 0 || target >= c.sections.length) return c;
+          const next = [...c.sections];
+          [next[idx], next[target]] = [next[target], next[idx]];
+          return { ...c, sections: next };
+        }),
+      );
     },
     [persist],
   );
@@ -738,6 +755,7 @@ export default function NoteComponent() {
                   duplicateContainer={duplicateContainer}
                   expandedSections={expandedSections}
                   toggleSectionExpanded={toggleSectionExpanded}
+                  moveSection={moveSection}
                   isEditing={!!editingContainers[container.id]}
                   toggleEditing={toggleEditing}
                   searchQuery={searchQuery}
@@ -844,6 +862,7 @@ function ContainerCard({
   duplicateContainer,
   expandedSections,
   toggleSectionExpanded,
+  moveSection,
   isEditing,
   toggleEditing,
   searchQuery,
@@ -1038,6 +1057,7 @@ function ContainerCard({
               isEditing={isEditing}
               expanded={!!expandedSections[section.id]}
               toggleExpanded={toggleSectionExpanded}
+              moveSection={moveSection}
               searchQuery={searchQuery}
             />
           ))}
@@ -1079,12 +1099,20 @@ function SectionEditor({
   isEditing,
   expanded,
   toggleExpanded,
+  moveSection,
   searchQuery,
 }) {
   const [editingTitle, setEditingTitle] = useState(false);
+  const sectionRef = useRef(null);
+
+  useEffect(() => {
+    if (expanded && sectionRef.current) {
+      sectionRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [expanded]);
 
   return (
-    <div style={{ borderBottom: isLast ? "none" : "1px solid #f4f4f5" }}>
+    <div ref={sectionRef} style={{ borderBottom: isLast ? "none" : "1px solid #f4f4f5" }}>
       <div
         style={{
           display: "flex",
@@ -1228,6 +1256,7 @@ function FieldEditor({
   searchQuery,
 }) {
   const [editingLabel, setEditingLabel] = useState(!field.label);
+  const [labelDraft, setLabelDraft] = useState(field.label || "");
   const [revealed, setRevealed] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -1262,14 +1291,22 @@ function FieldEditor({
         background: isHighlighted ? "rgba(0,0,0,0.03)" : "transparent",
       }}
     >
-      {editingLabel && (isEditing || !field.label) ? (
+              {editingLabel ? (
         <input
           type="text"
-          value={field.label}
+          value={labelDraft}
           autoFocus
-          onChange={(e) => onChange({ label: e.target.value })}
-          onBlur={() => setEditingLabel(false)}
-          onKeyDown={(e) => e.key === "Enter" && setEditingLabel(false)}
+          onChange={(e) => setLabelDraft(e.target.value)}
+          onBlur={() => {
+            onChange({ label: labelDraft });
+            setEditingLabel(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              onChange({ label: labelDraft });
+              setEditingLabel(false);
+            }
+          }}
           style={{
             background: "#fafafa",
             border: "1px solid #a1a1aa",
