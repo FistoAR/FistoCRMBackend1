@@ -273,7 +273,6 @@ const Analytics = () => {
 
   useEffect(() => {
     if (selectedProject !== "all") {
-      fetchProjectData(selectedProject);
       loadProjectEmployees(selectedProject);
     } else {
       setSelectedProjectData(null);

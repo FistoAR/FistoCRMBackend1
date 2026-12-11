@@ -532,38 +532,13 @@ export default function RoleAccessManagement() {
         const desig = parts[0];
         const empIdVal = parts[1] || null;
 
-        // If saving for a specific employee, only send tabs that differ from standard designation default or were explicitly clicked
-        let payloadPermissions = [];
-        if (empIdVal) {
-          const desigDefaultAllowed = getDefaultAllowedPathsForDesignation(desig);
-          payloadPermissions = orderedTabs
-            .filter((tab) => {
-              const isAllowed = keyPerms[tab.path] !== undefined ? keyPerms[tab.path] : false;
-              const isDesigDefault = desigDefaultAllowed.has(tab.path);
-              // Include if: tab differs from designation default (new grant or explicit disable)
-              // OR: tab was individually granted to this employee and is now being revoked (turned OFF)
-              const isIndividuallyGranted = individualGrantedPaths.has(tab.path);
-              return (
-                (keyPerms[tab.path] !== undefined && isAllowed !== isDesigDefault) ||
-                (isIndividuallyGranted && !isAllowed)
-              );
-            })
-            .map((tab, idx) => ({
-              group_key: tab.group.toLowerCase().replace(/\s+/g, "_"),
-              tab_label: tab.label,
-              path: tab.path,
-              is_allowed: keyPerms[tab.path] ? 1 : 0,
-              sort_order: idx,
-            }));
-        } else {
-          payloadPermissions = orderedTabs.map((tab, idx) => ({
-            group_key: tab.group.toLowerCase().replace(/\s+/g, "_"),
-            tab_label: tab.label,
-            path: tab.path,
-            is_allowed: keyPerms[tab.path] !== undefined ? keyPerms[tab.path] : true,
-            sort_order: idx,
-          }));
-        }
+        const payloadPermissions = orderedTabs.map((tab, idx) => ({
+          group_key: tab.group.toLowerCase().replace(/\s+/g, "_"),
+          tab_label: tab.label,
+          path: tab.path,
+          is_allowed: keyPerms[tab.path] !== undefined ? (keyPerms[tab.path] ? 1 : 0) : (empIdVal ? 0 : 1),
+          sort_order: idx,
+        }));
 
         return axios.post(`${API_BASE_URL}/role-access/permissions`, {
           designation: desig,
