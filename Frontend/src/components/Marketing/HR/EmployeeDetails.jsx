@@ -5,7 +5,7 @@ import { useConfirm } from "../../ConfirmContext";
 import AddEmployeeModal from "./AddEmployeeModal";
 import SearchIcon from "../../../assets/Marketing/search.webp";
 import jsPDF from "jspdf";
-import "jspdf-autotable";
+import autoTable from "jspdf-autotable";
 
 const  API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 const API_BASE_URL1 = import.meta.env.VITE_API_BASE_URL1;
@@ -118,7 +118,6 @@ export const hasPendingExitDocuments = (employee) => {
       { key: "tenth", label: "10th Certificate", val: certs.tenth, category: "Certificates" },
       { key: "twelfth", label: "12th Certificate", val: certs.twelfth, category: "Certificates" },
       { key: "degree", label: "Degree Certificate", val: certs.degree, category: "Certificates" },
-      { key: "probation", label: "Probation Certificate", val: certs.probation, category: "Certificates", optional: true },
     ];
 
     standardSpecs.forEach((spec) => {
@@ -486,7 +485,7 @@ const sortedEmployees = [...filteredEmployees].sort((a, b) => {
 
   const exportToPDF = () => {
     try {
-      const doc = new jsPDF();
+      const doc = new jsPDF("landscape", "mm", "a4");
       const title = "Employee Details Report";
       const timestamp = new Date().toLocaleDateString('en-US', { 
         year: 'numeric', 
@@ -549,7 +548,8 @@ const sortedEmployees = [...filteredEmployees].sort((a, b) => {
       });
 
       // Add table
-      doc.autoTable({
+      autoTable(doc, {
+        startY: hasActiveFilters || statusFilter === "Active" ? 44 : 38,
         head: [[
           'S.NO', 
           'Employee Name', 
@@ -577,10 +577,10 @@ const sortedEmployees = [...filteredEmployees].sort((a, b) => {
         alternateRowStyles: {
           fillColor: [243, 244, 246],
         },
-        margin: { top: 10, right: 10, bottom: 10, left: 10 },
+        margin: { top: 14, right: 14, bottom: 14, left: 14 },
         didDrawPage: (data) => {
           // Footer
-          const pageCount = doc.internal.getPages().length;
+          const pageCount = doc.internal.getNumberOfPages();
           doc.setFontSize(8);
           doc.text(
             `Page ${data.pageNumber} of ${pageCount}`,

@@ -87,39 +87,81 @@ router.put("/:id", (req, res) => {
     });
   }
 
-  const query = `UPDATE designations SET designation = ? WHERE id = ?`;
+  const newDesignation = designation.trim();
 
-  db.pool.query(query, [designation.trim(), id], (err, result) => {  // ← CHANGED
-    if (err) {
-      console.error("Update error:", err);
-      
-      // Check for duplicate entry
-      if (err.code === 'ER_DUP_ENTRY') {
-        return res.status(400).json({
+  // Fetch old designation name first so we can cascade rename
+  db.pool.query(
+    "SELECT designation FROM designations WHERE id = ?",
+    [id],
+    (findErr, rows) => {
+      if (findErr) {
+        console.error("Fetch old designation error:", findErr);
+        return res.status(500).json({
           status: false,
-          message: "This designation already exists",
+          message: "Database error",
+          error: findErr.message,
         });
       }
-      
-      return res.status(500).json({
-        status: false,
-        message: "Database error",
-        error: err.message,
-      });
-    }
 
-    if (result.affectedRows === 0) {
-      return res.status(404).json({
-        status: false,
-        message: "Designation not found",
-      });
-    }
+      if (!rows || rows.length === 0) {
+        return res.status(404).json({
+          status: false,
+          message: "Designation not found",
+        });
+      }
 
-    res.json({
-      status: true,
-      message: "Designation updated successfully",
-    });
-  });
+      const oldDesignation = rows[0].designation;
+      const query = `UPDATE designations SET designation = ? WHERE id = ?`;
+
+      db.pool.query(query, [newDesignation, id], (err, result) => {
+        if (err) {
+          console.error("Update error:", err);
+
+          if (err.code === "ER_DUP_ENTRY") {
+            return res.status(400).json({
+              status: false,
+              message: "This designation already exists",
+            });
+          }
+
+          return res.status(500).json({
+            status: false,
+            message: "Database error",
+            error: err.message,
+          });
+        }
+
+        if (result.affectedRows === 0) {
+          return res.status(404).json({
+            status: false,
+            message: "Designation not found",
+          });
+        }
+
+        if (oldDesignation && oldDesignation !== newDesignation) {
+          db.pool.query(
+            "UPDATE employees_details SET designation = ? WHERE designation = ?",
+            [newDesignation, oldDesignation],
+            (empErr) => {
+              if (empErr) console.error("Cascade employees_details error:", empErr);
+            },
+          );
+          db.pool.query(
+            "UPDATE role_tab_access SET designation = ? WHERE designation = ?",
+            [newDesignation, oldDesignation],
+            (roleErr) => {
+              if (roleErr) console.error("Cascade role_tab_access error:", roleErr);
+            },
+          );
+        }
+
+        return res.json({
+          status: true,
+          message: "Designation updated successfully",
+        });
+      });
+    },
+  );
 });
 
 // DELETE designation

@@ -2566,11 +2566,6 @@ const AddEmployee = ({
                               fieldName="degree"
                               accept="image/*,.pdf"
                             />
-                            <FileUploadField
-                              label="Probation Certificate"
-                              fieldName="probation"
-                              accept="image/*,.pdf"
-                            />
                           </div>
                         </div>
                       )}
