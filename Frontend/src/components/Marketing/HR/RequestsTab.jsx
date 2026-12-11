@@ -559,7 +559,35 @@ const RequestsTab = ({
     .filter((emp) => emp.id)
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  const filteredRequests = getFilteredRequests();
+  const [sortBy, setSortBy] = useState("submitted_desc");
+  const [empStatusFilter, setEmpStatusFilter] = useState("all"); // "all" | "active" | "inactive"
+  const [showFilterPopover, setShowFilterPopover] = useState(false);
+
+  const activeEmpIdSet = new Set(
+    (activeEmployees || []).map((e) => String(e.employee_id || e.employeeId || "")),
+  );
+
+  const filteredRequests = [...getFilteredRequests()]
+    .filter((r) => {
+      if (empStatusFilter === "all") return true;
+      const eid = String(r.employee_id || r.employeeId || "");
+      const isActive = activeEmpIdSet.has(eid);
+      return empStatusFilter === "active" ? isActive : !isActive;
+    })
+    .sort((a, b) => {
+    const getSubmitted = (r) =>
+      new Date(r.created_at || r.createdAt || r.submitted_on || 0).getTime();
+    const getFrom = (r) =>
+      new Date(r.from_date || r.fromDate || r.permission_date || 0).getTime();
+    const getName = (r) =>
+      String(r.employee_name || r.employeeName || "").trim().toLowerCase();
+
+    if (sortBy === "submitted_asc") return getSubmitted(a) - getSubmitted(b);
+    if (sortBy === "from_desc") return getFrom(b) - getFrom(a);
+    if (sortBy === "from_asc") return getFrom(a) - getFrom(b);
+    if (sortBy === "employee_asc") return getName(a).localeCompare(getName(b));
+    return getSubmitted(b) - getSubmitted(a); // submitted_desc (default)
+  });
   const hasActiveFilters = startDate || endDate || selectedEmployee !== "all";
 
   // As requested: No pagination if filtered (only keyword search doesn't count as 'applying filters' in typical UX, but user said 'when applying filters don't need pagination')
@@ -878,6 +906,65 @@ const RequestsTab = ({
 
           <div className="flex items-center gap-[1vw]">
             <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowFilterPopover((p) => !p)}
+                className="flex items-center gap-[0.4vw] px-[0.8vw] py-[0.28vw] rounded-lg text-[0.85vw] font-medium bg-gray-100 hover:bg-gray-200 border border-gray-200 text-gray-700 cursor-pointer whitespace-nowrap"
+              >
+                <span>Filter</span>
+                {(sortBy !== "submitted_desc" || empStatusFilter !== "all") && (
+                  <span className="w-2 h-2 rounded-full bg-blue-600" />
+                )}
+              </button>
+
+              {showFilterPopover && (
+                <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-gray-200 p-3 z-50 space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      Sort By
+                    </label>
+                    <select
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-gray-50 border border-gray-300 text-gray-700 outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+                    >
+                      <option value="submitted_desc">Submitted Date (Newest)</option>
+                      <option value="submitted_asc">Submitted Date (Oldest)</option>
+                      <option value="from_desc">From Date (Newest)</option>
+                      <option value="from_asc">From Date (Oldest)</option>
+                      <option value="employee_asc">Employee (A–Z)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      Employee Status
+                    </label>
+                    <select
+                      value={empStatusFilter}
+                      onChange={(e) => setEmpStatusFilter(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-gray-50 border border-gray-300 text-gray-700 outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+                    >
+                      <option value="all">All Employees</option>
+                      <option value="active">Active Employees</option>
+                      <option value="inactive">Inactive Employees</option>
+                    </select>
+                  </div>
+
+                  <div className="flex justify-end pt-1 border-t border-gray-100">
+                    <button
+                      type="button"
+                      onClick={() => setShowFilterPopover(false)}
+                      className="text-xs font-medium text-blue-600 hover:underline cursor-pointer"
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="relative">
               <Search
                 size="1.1vw"
                 className="absolute left-[0.5vw] top-1/2 transform -translate-y-1/2 text-gray-400"
@@ -894,7 +981,7 @@ const RequestsTab = ({
             <button
               onClick={handleExportPDF}
               disabled={filteredRequests.length === 0}
-              className="flex items-center gap-[0.4vw] bg-blue-600 hover:bg-blue-700 text-white px-[1vw] py-[0.3vw] rounded-lg text-[0.85vw] font-medium transition-all shadow-sm active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              className="whitespace-nowrap shrink-0 flex items-center gap-[0.4vw] bg-blue-600 hover:bg-blue-700 text-white px-[1vw] py-[0.3vw] rounded-lg text-[0.85vw] font-medium transition-all shadow-sm active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               <FileDown size="1vw" />
               Export PDF

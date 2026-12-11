@@ -43,7 +43,7 @@ function clearDirectory($dir, $keepFile) {
 // 1. Delete everything in fisto_crm except deploy.php
 clearDirectory($targetDir, $selfName);
 
-// 2. Extract uploaded dist.zip
+// 2. Extract uploaded dist.zip (normalize Windows backslashes to forward slashes)
 $zipPath = $_FILES['bundle']['tmp_name'];
 $zip = new ZipArchive();
 if ($zip->open($zipPath) !== true) {
@@ -52,11 +52,32 @@ if ($zip->open($zipPath) !== true) {
     exit;
 }
 
-if (!$zip->extractTo($targetDir)) {
-    $zip->close();
-    http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'Failed to extract zip']);
-    exit;
+for ($i = 0; $i < $zip->numFiles; $i++) {
+    $entryName = str_replace('\\', '/', $zip->getNameIndex($i));
+    $entryName = ltrim($entryName, '/');
+    if ($entryName === '' || str_contains($entryName, '../')) {
+        continue;
+    }
+    $destPath = $targetDir . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $entryName);
+    if (substr($entryName, -1) === '/') {
+        if (!is_dir($destPath)) {
+            mkdir($destPath, 0755, true);
+        }
+        continue;
+    }
+    $parentDir = dirname($destPath);
+    if (!is_dir($parentDir)) {
+        mkdir($parentDir, 0755, true);
+    }
+    $stream = $zip->getStream($zip->getNameIndex($i));
+    if ($stream !== false) {
+        $out = fopen($destPath, 'wb');
+        if ($out !== false) {
+            stream_copy_to_stream($stream, $out);
+            fclose($out);
+        }
+        fclose($stream);
+    }
 }
 $zip->close();
 
