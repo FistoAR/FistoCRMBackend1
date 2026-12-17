@@ -511,8 +511,21 @@ const RequestsTab = ({
 
       requestDate.setHours(0, 0, 0, 0);
 
-      const matchesStartDate = !startDate || requestDate >= new Date(startDate);
-      const matchesEndDate = !endDate || requestDate <= new Date(endDate);
+      const parseLocalDate = (val) => {
+        if (!val) return null;
+        if (typeof val === "string" && /^\d{4}-\d{2}-\d{2}/.test(val)) {
+          const [y, m, d] = val.slice(0, 10).split("-").map(Number);
+          return new Date(y, m - 1, d);
+        }
+        const d = new Date(val);
+        d.setHours(0, 0, 0, 0);
+        return d;
+      };
+
+      const startDt = parseLocalDate(startDate);
+      const endDt = parseLocalDate(endDate);
+      const matchesStartDate = !startDt || requestDate >= startDt;
+      const matchesEndDate = !endDt || requestDate <= endDt;
 
       return (
         matchesSearch && matchesEmployee && matchesStartDate && matchesEndDate

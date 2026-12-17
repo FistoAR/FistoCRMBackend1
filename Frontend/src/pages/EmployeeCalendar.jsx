@@ -280,6 +280,45 @@ const EmployeeCalendar = () => {
     setCurrentDate(newDate);
   };
 
+  const [showAllocationView, setShowAllocationView] = useState(false);
+  const [allocationDate, setAllocationDate] = useState(() => {
+    const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+    return ist.toISOString().slice(0, 10);
+  });
+  const [allocationLoading, setAllocationLoading] = useState(false);
+  const [allocationData, setAllocationData] = useState({});
+  const [startedByEmployee, setStartedByEmployee] = useState({});
+
+  const fetchAllocationForDate = async (targetDate) => {
+    setAllocationLoading(true);
+    try {
+      const res = await fetch(
+        `${import.meta.env.VITE_API_BASE_URL}/tasks/today-summary?date=${encodeURIComponent(targetDate)}`,
+      );
+      const json = await res.json();
+      if (json.success) {
+        setAllocationData(json.data || {});
+        setStartedByEmployee(json.startedByEmployee || {});
+      }
+    } catch (err) {
+      console.error("Failed to fetch allocation:", err);
+    } finally {
+      setAllocationLoading(false);
+    }
+  };
+
+  const openTodayAllocation = () => {
+    const next = !showAllocationView;
+    setShowAllocationView(next);
+    if (next) {
+      fetchAllocationForDate(allocationDate);
+    }
+  };
+
+  const activeOnlyEmployees = (employees || []).filter(
+    (e) => !e.working_status || e.working_status === "Active",
+  );
+
   const goToToday = () => {
     setCurrentDate(new Date());
   };
@@ -685,6 +724,17 @@ const EmployeeCalendar = () => {
             Today
           </button>
 
+          <button
+            onClick={openTodayAllocation}
+            className={`px-[0.8vw] py-[0.2vw] border rounded-full transition-colors text-[0.8vw] font-medium cursor-pointer ${
+              showAllocationView
+                ? "border-blue-600 bg-blue-600 text-white"
+                : "border-blue-600 text-blue-600 bg-blue-50 hover:bg-blue-100"
+            }`}
+          >
+            {showAllocationView ? "Back to Calendar" : "Today's Allocation"}
+          </button>
+
           <div className="flex items-center justify-between rounded-full gap-[0.1vw]">
             <button
               onClick={() => navigateMonth(-1)}
@@ -723,6 +773,126 @@ const EmployeeCalendar = () => {
         className="bg-white rounded-[1vw] shadow-sm overflow-hidden"
         ref={calendarRef}
       >
+        {showAllocationView ? (
+          <div className="p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-3">
+              <div>
+                <h3 className="text-base font-semibold text-gray-900">
+                  Employee Task Allocation
+                </h3>
+                <p className="text-xs text-gray-500">
+                  Active employees with allocated tasks vs. unallocated for the selected date.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-medium text-gray-700">Date:</label>
+                <input
+                  type="date"
+                  value={allocationDate}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setAllocationDate(val);
+                    if (val) fetchAllocationForDate(val);
+                  }}
+                  className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm"
+                />
+              </div>
+            </div>
+
+            {allocationLoading ? (
+              <div className="space-y-2">
+                <div className="h-10 bg-gray-200 animate-pulse rounded" />
+                <div className="h-10 bg-gray-200 animate-pulse rounded" />
+                <div className="h-10 bg-gray-200 animate-pulse rounded" />
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="border border-green-200 bg-green-50/40 rounded-xl p-3.5 space-y-2.5">
+                  <h4 className="text-sm font-semibold text-green-800">
+                    Allocated (
+                    {activeOnlyEmployees.filter(
+                      (e) => (allocationData[e.employee_id] || []).length > 0,
+                    ).length}
+                    )
+                  </h4>
+                  <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
+                    {activeOnlyEmployees
+                      .filter((e) => (allocationData[e.employee_id] || []).length > 0)
+                      .map((emp) => {
+                        const empTasks = allocationData[emp.employee_id] || [];
+                        return (
+                          <div
+                            key={emp.employee_id}
+                            className="bg-white border border-green-200 rounded-lg p-2.5 space-y-1"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm font-medium text-gray-900">
+                                {emp.employee_name}
+                              </span>
+                              <span className="text-xs text-green-700 font-medium">
+                                {empTasks.length} task{empTasks.length > 1 ? "s" : ""}
+                              </span>
+                            </div>
+                            <ul className="text-xs text-gray-600 list-disc list-inside space-y-0.5">
+                              {empTasks.map((t, i) => (
+                                <li key={i}>
+                                  {t.taskName}
+                                  {t.projectName ? ` (${t.projectName})` : ""}
+                                  {t.startedToday && (
+                                    <span className="ml-1.5 inline-block px-1.5 py-0.5 text-[10px] font-semibold bg-green-100 text-green-800 rounded">
+                                      Started
+                                    </span>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+
+                <div className="border border-red-200 bg-red-50/40 rounded-xl p-3.5 space-y-2.5">
+                  <h4 className="text-sm font-semibold text-red-800">
+                    Unallocated (
+                    {activeOnlyEmployees.filter(
+                      (e) => (allocationData[e.employee_id] || []).length === 0,
+                    ).length}
+                    )
+                  </h4>
+                  <div className="space-y-1.5 max-h-[60vh] overflow-y-auto pr-1">
+                    {activeOnlyEmployees
+                      .filter((e) => (allocationData[e.employee_id] || []).length === 0)
+                      .map((emp) => {
+                        const startedList = startedByEmployee[emp.employee_id] || [];
+                        return (
+                          <div
+                            key={emp.employee_id}
+                            className="bg-white border border-red-200 rounded-lg px-3 py-2 space-y-1"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm font-medium text-gray-900">
+                                {emp.employee_name}
+                              </span>
+                              <span className="text-xs text-gray-500">
+                                {emp.employee_id}
+                              </span>
+                            </div>
+                            {startedList.length > 0 && (
+                              <div className="text-xs text-green-700">
+                                Started: {startedList.join(", ")}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
         <div className="grid grid-cols-7 border-b border-gray-200 bg-gray-50">
           {weekDays.map((day) => (
             <div
@@ -812,6 +982,8 @@ const EmployeeCalendar = () => {
               </div>
             ))}
           </div>
+        )}
+          </>
         )}
       </div>
 

@@ -1445,5 +1445,108 @@ router.patch("/supporting-persons/:taskId", async (req, res) => {
   }
 });
 
+router.get("/today-summary", async (req, res) => {
+  try {
+    const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+    const { date: dateStr } = req.query;
+    let y, m, d;
+    if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      const parts = dateStr.split("-").map(Number);
+      y = parts[0];
+      m = parts[1] - 1;
+      d = parts[2];
+    } else {
+      const nowIst = new Date(Date.now() + IST_OFFSET_MS);
+      y = nowIst.getUTCFullYear();
+      m = nowIst.getUTCMonth();
+      d = nowIst.getUTCDate();
+    }
+    const todayStart = new Date(Date.UTC(y, m, d, 0, 0, 0, 0) - IST_OFFSET_MS);
+    const todayEnd = new Date(Date.UTC(y, m, d, 23, 59, 59, 999) - IST_OFFSET_MS);
+
+    const tasks = await Tasks.find({
+      status: { $nin: ["Completed", "completed", "Canceled", "canceled", "Cancelled", "cancelled"] },
+    })
+      .select("taskName projectId employee activities status startDate endDate")
+      .lean();
+
+    const isActiveToday = (s, e) => {
+      if (!s) return false;
+      const sd = new Date(s);
+      const ed = e ? new Date(e) : sd;
+      return sd <= todayEnd && ed >= todayStart;
+    };
+
+    const projectIds = [...new Set(tasks.map((t) => String(t.projectId)).filter(Boolean))];
+    const projects = projectIds.length
+      ? await Project_Details.find({ _id: { $in: projectIds } }).select("projectName").lean()
+      : [];
+    const projMap = new Map(projects.map((p) => [String(p._id), p.projectName || ""]));
+
+    const { DayReport } = require("../../Models/DB_Collections");
+    const dayReports = await DayReport.find({
+      createdAt: { $gte: todayStart, $lte: todayEnd },
+    })
+      .select("employeeID taskId projectId")
+      .lean();
+    const startedSet = new Set(
+      dayReports.map((d) => `${String(d.employeeID)}::${String(d.taskId)}`),
+    );
+
+    const dayTaskIds = [...new Set(dayReports.map((d) => String(d.taskId)).filter(Boolean))];
+    const dayTasks = dayTaskIds.length
+      ? await Tasks.find({ _id: { $in: dayTaskIds } }).select("taskName").lean()
+      : [];
+    const dayTaskMap = new Map(dayTasks.map((t) => [String(t._id), t.taskName || "Task"]));
+
+    const startedByEmployee = {};
+    for (const dr of dayReports) {
+      const eid = String(dr.employeeID || "");
+      if (!eid) continue;
+      if (!startedByEmployee[eid]) startedByEmployee[eid] = [];
+      const tName = dayTaskMap.get(String(dr.taskId)) || "Task";
+      if (!startedByEmployee[eid].includes(tName)) {
+        startedByEmployee[eid].push(tName);
+      }
+    }
+
+    const byEmployee = {};
+    const addForEmp = (empId, info) => {
+      if (!empId) return;
+      if (!byEmployee[empId]) byEmployee[empId] = [];
+      byEmployee[empId].push(info);
+    };
+
+    for (const t of tasks) {
+      const pName = projMap.get(String(t.projectId)) || "";
+      if (t.employee && isActiveToday(t.startDate, t.endDate)) {
+        addForEmp(String(t.employee), {
+          taskName: t.taskName || "Untitled",
+          projectName: pName,
+          status: t.status || "In Progress",
+          startedToday: startedSet.has(`${String(t.employee)}::${String(t._id)}`),
+        });
+      }
+      if (Array.isArray(t.activities)) {
+        for (const act of t.activities) {
+          if (act.employee && isActiveToday(act.startDate || t.startDate, act.endDate || t.endDate)) {
+            addForEmp(String(act.employee), {
+              taskName: `${t.taskName || "Task"} — ${act.activityName || "Activity"}`,
+              projectName: pName,
+              status: act.status || t.status || "In Progress",
+              startedToday: startedSet.has(`${String(act.employee)}::${String(t._id)}`),
+            });
+          }
+        }
+      }
+    }
+
+    res.json({ success: true, data: byEmployee, startedByEmployee });
+  } catch (error) {
+    console.error("Error in GET /tasks/today-summary:", error);
+    res.status(500).json({ success: false, message: "Failed to fetch today's task summary" });
+  }
+});
+
 module.exports = router;
 
