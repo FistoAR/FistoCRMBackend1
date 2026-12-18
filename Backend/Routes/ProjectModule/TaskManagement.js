@@ -1448,21 +1448,21 @@ router.patch("/supporting-persons/:taskId", async (req, res) => {
 router.get("/today-summary", async (req, res) => {
   try {
     const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-    const { date: dateStr } = req.query;
-    let y, m, d;
-    if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-      const parts = dateStr.split("-").map(Number);
-      y = parts[0];
-      m = parts[1] - 1;
-      d = parts[2];
-    } else {
+    const { date: dateStr, fromDate, toDate } = req.query;
+
+    const parseIstBounds = (str) => {
+      if (str && /^\d{4}-\d{2}-\d{2}$/.test(str)) {
+        const [yy, mm, dd] = str.split("-").map(Number);
+        return { y: yy, m: mm - 1, d: dd };
+      }
       const nowIst = new Date(Date.now() + IST_OFFSET_MS);
-      y = nowIst.getUTCFullYear();
-      m = nowIst.getUTCMonth();
-      d = nowIst.getUTCDate();
-    }
-    const todayStart = new Date(Date.UTC(y, m, d, 0, 0, 0, 0) - IST_OFFSET_MS);
-    const todayEnd = new Date(Date.UTC(y, m, d, 23, 59, 59, 999) - IST_OFFSET_MS);
+      return { y: nowIst.getUTCFullYear(), m: nowIst.getUTCMonth(), d: nowIst.getUTCDate() };
+    };
+
+    const startParts = parseIstBounds(fromDate || dateStr);
+    const endParts = parseIstBounds(toDate || fromDate || dateStr);
+    const todayStart = new Date(Date.UTC(startParts.y, startParts.m, startParts.d, 0, 0, 0, 0) - IST_OFFSET_MS);
+    const todayEnd = new Date(Date.UTC(endParts.y, endParts.m, endParts.d, 23, 59, 59, 999) - IST_OFFSET_MS);
 
     const tasks = await Tasks.find({
       status: { $nin: ["Completed", "completed", "Canceled", "canceled", "Cancelled", "cancelled"] },
@@ -1511,10 +1511,21 @@ router.get("/today-summary", async (req, res) => {
     }
 
     const byEmployee = {};
+    const overdueByEmployee = {};
     const addForEmp = (empId, info) => {
       if (!empId) return;
       if (!byEmployee[empId]) byEmployee[empId] = [];
       byEmployee[empId].push(info);
+    };
+    const addOverdue = (empId, info) => {
+      if (!empId) return;
+      if (!overdueByEmployee[empId]) overdueByEmployee[empId] = [];
+      overdueByEmployee[empId].push(info);
+    };
+    const isOverdue = (e, st) => {
+      if (String(st || "").toLowerCase() === "overdue") return true;
+      if (!e) return false;
+      return new Date(e) < todayStart;
     };
 
     for (const t of tasks) {
@@ -1524,7 +1535,15 @@ router.get("/today-summary", async (req, res) => {
           taskName: t.taskName || "Untitled",
           projectName: pName,
           status: t.status || "In Progress",
+          startDate: t.startDate || null,
+          endDate: t.endDate || null,
           startedToday: startedSet.has(`${String(t.employee)}::${String(t._id)}`),
+        });
+      } else if (t.employee && isOverdue(t.endDate, t.status)) {
+        addOverdue(String(t.employee), {
+          taskName: t.taskName || "Untitled",
+          projectName: pName,
+          endDate: t.endDate || null,
         });
       }
       if (Array.isArray(t.activities)) {
@@ -1534,14 +1553,22 @@ router.get("/today-summary", async (req, res) => {
               taskName: `${t.taskName || "Task"} — ${act.activityName || "Activity"}`,
               projectName: pName,
               status: act.status || t.status || "In Progress",
+              startDate: act.startDate || t.startDate || null,
+              endDate: act.endDate || t.endDate || null,
               startedToday: startedSet.has(`${String(act.employee)}::${String(t._id)}`),
+            });
+          } else if (act.employee && isOverdue(act.endDate || t.endDate, act.status || t.status)) {
+            addOverdue(String(act.employee), {
+              taskName: `${t.taskName || "Task"} — ${act.activityName || "Activity"}`,
+              projectName: pName,
+              endDate: act.endDate || t.endDate || null,
             });
           }
         }
       }
     }
 
-    res.json({ success: true, data: byEmployee, startedByEmployee });
+    res.json({ success: true, data: byEmployee, startedByEmployee, overdueByEmployee });
   } catch (error) {
     console.error("Error in GET /tasks/today-summary:", error);
     res.status(500).json({ success: false, message: "Failed to fetch today's task summary" });
