@@ -563,7 +563,6 @@ const sortedEmployees = [...filteredEmployees].sort((a, b) => {
           'Status'
         ]],
         body: tableData,
-        startY: hasActiveFilters ? 42 : 36,
         theme: 'grid',
         styles: {
           fontSize: 8,

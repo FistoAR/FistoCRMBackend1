@@ -828,4 +828,63 @@ router.post("/manual", async (req, res) => {
   }
 });
 
+// GET /api/attendance/pending-permissions/:employeeId
+// Returns late dates (morning_in >= 09:43:00) without a matching permission_requests row
+router.get("/pending-permissions/:employeeId", async (req, res) => {
+  let connection;
+  try {
+    const { employeeId } = req.params;
+    if (!employeeId) {
+      return res.status(400).json({ success: false, message: "employeeId is required" });
+    }
+    connection = await getConnectionWithRetry();
+    const [rows] = await connection.promise().query(
+      `SELECT DATE_FORMAT(a.login_date, '%Y-%m-%d') AS login_date, a.morning_in
+       FROM attendance a
+       WHERE a.employee_id = ?
+         AND a.morning_in IS NOT NULL
+         AND a.morning_in >= '09:43:00'
+         AND NOT EXISTS (
+           SELECT 1 FROM permission_requests p
+           WHERE p.employee_id = a.employee_id
+             AND DATE(p.permission_date) = DATE(a.login_date)
+         )
+       ORDER BY a.login_date DESC
+       LIMIT 30`,
+      [employeeId],
+    );
+    return res.json({ success: true, data: rows || [] });
+  } catch (error) {
+    console.error("GET pending-permissions error:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  } finally {
+    if (connection) connection.release();
+  }
+});
+
+// GET /api/attendance/by-date?employee_id=...&login_date=YYYY-MM-DD
+router.get("/by-date", async (req, res) => {
+  let connection;
+  try {
+    const { employee_id, login_date } = req.query;
+    if (!employee_id || !login_date) {
+      return res.status(400).json({ success: false, message: "employee_id and login_date are required" });
+    }
+    connection = await getConnectionWithRetry();
+    const [rows] = await connection.promise().query(
+      `SELECT morning_in, morning_out, afternoon_in, afternoon_out, total_hours, status
+       FROM attendance
+       WHERE employee_id = ? AND DATE(login_date) = DATE(?)
+       LIMIT 1`,
+      [employee_id, login_date],
+    );
+    return res.json({ success: true, data: rows?.[0] || null });
+  } catch (error) {
+    console.error("GET attendance by-date error:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  } finally {
+    if (connection) connection.release();
+  }
+});
+
 module.exports = router;

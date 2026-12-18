@@ -1045,9 +1045,6 @@ const RequestsTab = ({
                           Employee
                         </th>
                         <th className="px-[0.7vw] py-[0.5vw] text-center text-[0.9vw] font-medium text-gray-800 border border-gray-300">
-                          Submitted on
-                        </th>
-                        <th className="px-[0.7vw] py-[0.5vw] text-center text-[0.9vw] font-medium text-gray-800 border border-gray-300">
                           Leave Type
                         </th>
                         <th className="px-[0.7vw] py-[0.5vw] text-center text-[0.9vw] font-medium text-gray-800 border border-gray-300">
@@ -1069,6 +1066,9 @@ const RequestsTab = ({
                           By Management
                         </th>
                         <th className="px-[0.7vw] py-[0.5vw] text-center text-[0.9vw] font-medium text-gray-800 border border-gray-300">
+                          Submitted on
+                        </th>
+                        <th className="px-[0.7vw] py-[0.5vw] text-center text-[0.9vw] font-medium text-gray-800 border border-gray-300">
                           Action
                         </th>
                       </>
@@ -1079,9 +1079,6 @@ const RequestsTab = ({
                         </th>
                         <th className="px-[0.7vw] py-[0.5vw] text-center text-[0.9vw] font-medium text-gray-800 border border-gray-300">
                           Employee
-                        </th>
-                        <th className="px-[0.7vw] py-[0.5vw] text-center text-[0.9vw] font-medium text-gray-800 border border-gray-300">
-                          Submitted on
                         </th>
                         <th className="px-[0.7vw] py-[0.5vw] text-center text-[0.9vw] font-medium text-gray-800 border border-gray-300">
                           Permission Date
@@ -1097,6 +1094,9 @@ const RequestsTab = ({
                         </th>
                         <th className="px-[0.7vw] py-[0.5vw] text-center text-[0.9vw] font-medium text-gray-800 border border-gray-300">
                           Reason
+                        </th>
+                        <th className="px-[0.7vw] py-[0.5vw] text-center text-[0.9vw] font-medium text-gray-800 border border-gray-300">
+                          Submitted on
                         </th>
                         <th className="px-[0.7vw] py-[0.5vw] text-center text-[0.9vw] font-medium text-gray-800 border border-gray-300">
                           Action
@@ -1119,9 +1119,6 @@ const RequestsTab = ({
                       </td>
                       <td className="px-[0.7vw] py-[0.56vw] border border-gray-300">
                         {renderEmployeeCell(req)}
-                      </td>
-                      <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300 text-center">
-                        {formatDateTime(req.created_at)}
                       </td>
                       {requestSubTab === "Leave Request" ? (
                         <>
@@ -1223,6 +1220,11 @@ const RequestsTab = ({
                             )}
                           </td>
 
+                          {/* SUBMITTED ON COLUMN */}
+                          <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300 text-center">
+                            {formatDateTime(req.created_at)}
+                          </td>
+
                           {/* ACTION COLUMN */}
                           <td className="px-[0.7vw] py-[0.56vw] border border-gray-300">
                             <div className="flex justify-center items-center gap-[0.3vw]">
@@ -1278,6 +1280,9 @@ const RequestsTab = ({
                             {req.duration_minutes} mins
                           </td>
                           <TooltipCell text={req.reason} />
+                          <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300 text-center">
+                            {formatDateTime(req.created_at)}
+                          </td>
                           <td className="px-[0.7vw] py-[0.56vw] border border-gray-300">
                             {req.status === "pending" ? (
                               <div className="flex justify-center items-center gap-[0.3vw]">

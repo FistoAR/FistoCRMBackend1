@@ -948,8 +948,8 @@ const EmployeeCalendar = () => {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-[1vw]">
-                <div className="border border-slate-300 bg-slate-50/70 rounded-[0.8vw] p-[0.9vw] space-y-[0.7vw]">
-                  <h4 className="text-[0.9vw] font-semibold text-gray-900">
+                <div className="border border-blue-200 bg-blue-50/40 rounded-[0.8vw] p-[0.9vw] space-y-[0.7vw]">
+                  <h4 className="text-[0.9vw] font-semibold text-blue-900">
                     Allocated (
                     {
                       activeOnlyEmployees.filter((e) => {
@@ -1070,6 +1070,10 @@ const EmployeeCalendar = () => {
                                           {formatShortDateIST(t.startDate)} - {formatShortDateIST(t.endDate)}
                                         </span>
                                       </div>
+                                      <div className="text-[0.72vw] text-gray-700">
+                                        <span className="font-semibold text-gray-900">Assigned By: </span>
+                                        <span>{t.assignedByName || t.assignedBy || t.assigned_by || "-"}</span>
+                                      </div>
                                     </div>
                                   ))}
                                 </div>
@@ -1102,8 +1106,8 @@ const EmployeeCalendar = () => {
                   </div>
                 </div>
 
-                <div className="border border-slate-300 bg-slate-50/70 rounded-[0.8vw] p-[0.9vw] space-y-[0.7vw]">
-                  <h4 className="text-[0.9vw] font-semibold text-gray-900">
+                <div className="border border-amber-200 bg-amber-50/40 rounded-[0.8vw] p-[0.9vw] space-y-[0.7vw]">
+                  <h4 className="text-[0.9vw] font-semibold text-amber-900">
                     Unallocated (
                     {
                       activeOnlyEmployees.filter((e) => {
@@ -1150,75 +1154,111 @@ const EmployeeCalendar = () => {
                       .map((emp) => {
                         const startedList = startedByEmployee[emp.employee_id] || [];
                         const overdueList = overdueByEmployee[emp.employee_id] || [];
+                        const isCollapsed = !!collapsedAllocEmp[`unalloc_${emp.employee_id}`];
                         return (
                           <div
                             key={emp.employee_id}
-                            className="bg-white border border-slate-300 rounded-[0.6vw] px-[0.8vw] py-[0.55vw] space-y-[0.25vw] shadow-sm"
+                            className="bg-white border border-slate-300 rounded-[0.6vw] overflow-hidden shadow-sm"
                           >
-                            <div className="flex items-center justify-between">
-                              <span className="text-[0.85vw] font-medium text-gray-900">
-                                {emp.employee_name}
-                              </span>
+                            <button
+                              type="button"
+                              onClick={() => toggleAllocEmp(`unalloc_${emp.employee_id}`)}
+                              className="cursor-pointer focus:outline-none w-full px-[0.8vw] py-[0.6vw] flex items-center justify-between hover:bg-slate-50 transition-colors"
+                            >
                               <div className="flex items-center gap-[0.4vw]">
-                                {(() => {
-                                  const freeText = getFreeDateSummary(
-                                    [],
-                                    allocationFromDate,
-                                    allocationToDate,
-                                  );
-                                  return freeText ? (
-                                    <span className="text-[0.7vw] text-amber-800 font-medium bg-amber-50 border border-amber-200 px-[0.45vw] py-[0.1vw] rounded-full">
-                                      Free: {freeText}
-                                    </span>
-                                  ) : null;
-                                })()}
-                                {overdueList.length > 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleAllocEmp(`overdue_${emp.employee_id}`)}
-                                    className="cursor-pointer focus:outline-none px-[0.45vw] py-[0.1vw] text-[0.68vw] font-semibold bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-full"
-                                  >
-                                    {overdueList.length} overdue
-                                  </button>
-                                )}
+                                <ChevronRight
+                                  className={`w-[1vw] h-[1vw] text-gray-900 transition-transform ${
+                                    isCollapsed ? "" : "rotate-90"
+                                  }`}
+                                />
+                                <span className="text-[0.85vw] font-semibold text-gray-900">
+                                  {emp.employee_name}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-[0.4vw]">
                                 <span className="text-[0.75vw] text-gray-900 font-medium">
                                   {emp.employee_id}
                                 </span>
                               </div>
-                            </div>
-                            {startedList.length > 0 && (
-                              <div className="space-y-[0.2vw] pt-[0.15vw]">
-                                {startedList.map((entry, sIdx) => {
-                                  const match = String(entry).match(/^(.*)\s+\(([^)]+)\)$/);
-                                  const taskLabel = match ? match[1] : entry;
-                                  const projLabel = match ? match[2] : "";
-                                  return (
-                                    <div
-                                      key={sIdx}
-                                      className="text-[0.74vw] text-black bg-slate-100/90 border border-slate-300 rounded-[0.4vw] px-[0.5vw] py-[0.25vw]"
-                                    >
-                                      {projLabel && (
-                                        <div className="flex items-center justify-between gap-[0.4vw]">
-                                          <div>
-                                            <span className="font-semibold">Project: </span>
-                                            <span className="font-medium">{projLabel}</span>
+                            </button>
+                            {!isCollapsed && (
+                              <div className="px-[0.8vw] pb-[0.7vw] pt-[0.5vw] border-t border-slate-200 grid grid-cols-12 gap-[0.6vw] items-start">
+                                <div className="col-span-8 space-y-[0.5vw]">
+                                  {startedList.length > 0 ? (
+                                    startedList.map((entry, sIdx) => {
+                                      const rawLabel = typeof entry === "string" ? entry : entry.label;
+                                      const entryAssignedBy = typeof entry === "string" ? "" : entry.assignedBy;
+                                      const match = String(rawLabel).match(/^(.*)\s+\(([^)]+)\)$/);
+                                      const taskLabel = match ? match[1] : rawLabel;
+                                      const projLabel = match ? match[2] : "";
+                                      return (
+                                        <div
+                                          key={sIdx}
+                                          className="bg-slate-50 border border-slate-200 rounded-[0.45vw] p-[0.55vw] space-y-[0.25vw]"
+                                        >
+                                          <div className="flex items-start justify-between gap-[0.4vw]">
+                                            <div className="text-[0.78vw] text-black">
+                                              <span className="font-semibold text-gray-900">Project: </span>
+                                              <span className="font-semibold text-black">{projLabel || "-"}</span>
+                                            </div>
+                                            <span className="px-[0.4vw] py-[0.1vw] text-[0.68vw] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded shrink-0">
+                                              Started
+                                            </span>
                                           </div>
-                                          <span className="px-[0.4vw] py-[0.1vw] text-[0.68vw] font-semibold bg-green-100 text-green-900 rounded shrink-0">
-                                            Started
-                                          </span>
+                                          <div className="text-[0.78vw] text-black">
+                                            <span className="font-semibold text-gray-900">Task: </span>
+                                            <span>{taskLabel}</span>
+                                          </div>
+                                          <div className="flex items-center gap-[0.3vw] text-[0.72vw] text-gray-900 font-medium">
+                                            <Calendar className="w-[0.85vw] h-[0.85vw] text-gray-900" />
+                                            <span className="font-semibold">Date:</span>
+                                            <span>
+                                              {formatShortDateIST(allocationFromDate)} - {formatShortDateIST(allocationToDate)}
+                                            </span>
+                                          </div>
+                                          <div className="text-[0.72vw] text-gray-700">
+                                            <span className="font-semibold text-gray-900">Assigned By: </span>
+                                            <span>{entryAssignedBy || "-"}</span>
+                                          </div>
                                         </div>
-                                      )}
-                                      <div>
-                                        <span className="font-semibold">Task: </span>
-                                        <span>{taskLabel}</span>
-                                      </div>
+                                      );
+                                    })
+                                  ) : (
+                                    <div className="bg-slate-50 border border-slate-200 rounded-[0.45vw] p-[0.55vw] text-[0.75vw] text-slate-500">
+                                      No tasks assigned
                                     </div>
-                                  );
-                                })}
+                                  )}
+                                </div>
+                                <div className="col-span-4 bg-slate-50 border border-slate-200 rounded-[0.45vw] p-[0.55vw] space-y-[0.2vw]">
+                                  <div className="text-[0.72vw] font-semibold text-gray-900">
+                                    Availability
+                                  </div>
+                                  {(() => {
+                                    const freeText = getFreeDateSummary(
+                                      [],
+                                      allocationFromDate,
+                                      allocationToDate,
+                                    );
+                                    return freeText ? (
+                                      <div className="text-[0.74vw] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-[0.35vw] px-[0.4vw] py-[0.2vw]">
+                                        No task for {freeText}
+                                      </div>
+                                    ) : null;
+                                  })()}
+                                  {overdueList.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleAllocEmp(`overdue_${emp.employee_id}`)}
+                                      className="cursor-pointer focus:outline-none w-full text-left px-[0.4vw] py-[0.15vw] text-[0.72vw] font-semibold bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-[0.35vw]"
+                                    >
+                                      {overdueList.length} overdue
+                                    </button>
+                                  )}
+                                </div>
                               </div>
                             )}
                             {overdueList.length > 0 && collapsedAllocEmp[`overdue_${emp.employee_id}`] && (
-                              <ul className="text-[0.72vw] text-amber-800 list-disc list-inside space-y-[0.15vw] max-h-[12vh] overflow-y-auto pt-[0.2vw] border-t border-amber-100">
+                              <ul className="text-[0.72vw] text-amber-800 list-disc list-inside space-y-[0.15vw] max-h-[12vh] overflow-y-auto px-[0.8vw] pb-[0.6vw] pt-[0.4vw] border-t border-amber-100">
                                 {overdueList.map((o, idx) => (
                                   <li key={idx}>
                                     {o.taskName}

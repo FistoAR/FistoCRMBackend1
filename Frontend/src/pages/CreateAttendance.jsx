@@ -23,6 +23,35 @@ const CreateAttendance = () => {
     fetchEmployees();
   }, []);
 
+  useEffect(() => {
+    if (!formData.employee_id || !formData.login_date) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(
+          `${apiBaseUrl}/attendance/by-date?employee_id=${encodeURIComponent(
+            formData.employee_id,
+          )}&login_date=${encodeURIComponent(formData.login_date)}`,
+        );
+        const json = await res.json();
+        if (!cancelled && json.success && json.data) {
+          setFormData((prev) => ({
+            ...prev,
+            morning_in: json.data.morning_in || "",
+            morning_out: json.data.morning_out || "",
+            afternoon_in: json.data.afternoon_in || "",
+            afternoon_out: json.data.afternoon_out || "",
+          }));
+        }
+      } catch (err) {
+        console.error("Failed to auto-fetch attendance:", err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [formData.employee_id, formData.login_date, apiBaseUrl]);
+
   const fetchEmployees = async () => {
     try {
       const response = await fetch(`${apiBaseUrl}/employeeRegister`);
@@ -34,7 +63,7 @@ const CreateAttendance = () => {
       }
     } catch (error) {
       console.error("Failed to fetch employees", error);
-      if (notify) notify("Failed to fetch employees", "error");
+      if (notify) notify({ title: "Error", message: "Failed to fetch employees" });
     }
   };
 
@@ -55,7 +84,7 @@ const CreateAttendance = () => {
   const handleSubmit = async (e, overwrite = false) => {
     if (e) e.preventDefault();
     if (!formData.employee_id || !formData.login_date) {
-      if (notify) notify("Please select an employee and date", "warning");
+      if (notify) notify({ title: "Warning", message: "Please select an employee and date" });
       return;
     }
 
@@ -72,11 +101,15 @@ const CreateAttendance = () => {
 
       if (response.status === 409 && data.requiresConfirmation) {
         setLoading(false);
-        const result = await confirm(
-          "Overwrite existing record?",
-          data.message,
-          "warning"
-        );
+        const result = await confirm({
+          type: "warning",
+          title: "Overwrite Existing Record?",
+          message:
+            data.message ||
+            "An attendance record already exists for this employee and date. Do you want to overwrite it?",
+          confirmText: "Overwrite",
+          cancelText: "Cancel",
+        });
         if (result) {
           handleSubmit(null, true);
         }
@@ -84,7 +117,7 @@ const CreateAttendance = () => {
       }
 
       if (data.status) {
-        if (notify) notify(data.message, "success");
+        if (notify) notify({ title: "Success", message: data.message || "Attendance saved successfully" });
         setFormData({
           ...formData,
           morning_in: "",
@@ -93,11 +126,11 @@ const CreateAttendance = () => {
           afternoon_out: "",
         });
       } else {
-        if (notify) notify(data.message || "Failed to save attendance", "error");
+        if (notify) notify({ title: "Error", message: data.message || "Failed to save attendance" });
       }
     } catch (error) {
       console.error("Submit error", error);
-      if (notify) notify("An error occurred", "error");
+      if (notify) notify({ title: "Error", message: "An error occurred" });
     } finally {
       setLoading(false);
     }
@@ -147,6 +180,7 @@ const CreateAttendance = () => {
             <label className="text-sm font-medium text-gray-700 mb-1">Morning In Time</label>
             <input
               type="time"
+              step="1"
               name="morning_in"
               value={formData.morning_in}
               onChange={handleChange}
@@ -158,6 +192,7 @@ const CreateAttendance = () => {
             <label className="text-sm font-medium text-gray-700 mb-1">Morning Out Time</label>
             <input
               type="time"
+              step="1"
               name="morning_out"
               value={formData.morning_out}
               onChange={handleChange}
@@ -169,6 +204,7 @@ const CreateAttendance = () => {
             <label className="text-sm font-medium text-gray-700 mb-1">Afternoon In Time</label>
             <input
               type="time"
+              step="1"
               name="afternoon_in"
               value={formData.afternoon_in}
               onChange={handleChange}
@@ -180,6 +216,7 @@ const CreateAttendance = () => {
             <label className="text-sm font-medium text-gray-700 mb-1">Afternoon Out Time</label>
             <input
               type="time"
+              step="1"
               name="afternoon_out"
               value={formData.afternoon_out}
               onChange={handleChange}

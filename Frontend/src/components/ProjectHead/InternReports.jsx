@@ -1072,6 +1072,15 @@ const InternReports = () => {
                       <th className="px-[0.5vw] py-[0.5vw] text-center text-[0.85vw] font-medium text-gray-800 border border-gray-300 w-[4%]">
                         Total Hours
                       </th>
+                      {(userInfo?.isAdmin ||
+                        userInfo?.isTeamHead ||
+                        ["project head", "sbu"].some((r) =>
+                          String(userInfo?.designation || "").toLowerCase().includes(r),
+                        )) && (
+                        <th className="px-[0.5vw] py-[0.5vw] text-center text-[0.85vw] font-medium text-gray-800 border border-gray-300 w-[6%]">
+                          8h / Late
+                        </th>
+                      )}
                       <th className="px-[0.5vw] py-[0.5vw] text-center text-[0.85vw] font-medium text-gray-800 border border-gray-300 w-[12%]">
                         Project Name
                       </th>
@@ -1164,7 +1173,11 @@ const InternReports = () => {
                                         <>
                                           <td
                                             rowSpan={timesRowSpan}
-                                            className="px-[0.5vw] py-[0.5vw] text-[0.75vw] text-gray-900 border border-gray-300 text-center align-middle"
+                                            className={`px-[0.5vw] py-[0.5vw] text-[0.75vw] border border-gray-300 text-center align-middle ${
+                                              String(report.morning_in || "") >= "09:43:00"
+                                                ? "bg-amber-50 text-amber-900 font-semibold"
+                                                : "text-gray-900"
+                                            }`}
                                           >
                                             {formatTime(report.morning_in)}
                                           </td>
@@ -1192,6 +1205,56 @@ const InternReports = () => {
                                           >
                                             {report.total_hours || "-"}
                                           </td>
+                                          {(userInfo?.isAdmin ||
+                                            userInfo?.isTeamHead ||
+                                            ["project head", "sbu"].some((r) =>
+                                              String(userInfo?.designation || "").toLowerCase().includes(r),
+                                            )) && (
+                                            <td
+                                              rowSpan={timesRowSpan}
+                                              className="px-[0.5vw] py-[0.5vw] text-[0.72vw] border border-gray-300 text-center align-middle"
+                                            >
+                                              {(() => {
+                                                const hMatch = String(report.total_hours || "").match(/(\d+)\s*hour/);
+                                                const mMatch = String(report.total_hours || "").match(/(\d+)\s*minute/);
+                                                const totalMins = (hMatch ? parseInt(hMatch[1], 10) * 60 : 0) + (mMatch ? parseInt(mMatch[1], 10) : 0);
+                                                const mIn = String(report.morning_in || "");
+                                                const isLate = mIn >= "09:43:00";
+
+                                                const nowIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+                                                const todayIsoIst = nowIst.toISOString().slice(0, 10);
+                                                const nowTimeIst = nowIst.toISOString().slice(11, 16); // HH:MM
+                                                const reportDateIso = String(report.date || report.login_date || "").slice(0, 10);
+                                                const isTodayBefore645 = reportDateIso === todayIsoIst && nowTimeIst < "18:45";
+
+                                                if (isLate && totalMins >= 480) {
+                                                  return (
+                                                    <span className="inline-block px-[0.4vw] py-[0.1vw] text-[0.68vw] font-semibold bg-green-100 text-green-800 rounded">
+                                                      Tallied (8h+)
+                                                    </span>
+                                                  );
+                                                }
+                                                if (isLate) {
+                                                  return (
+                                                    <span className="inline-block px-[0.4vw] py-[0.1vw] text-[0.68vw] font-semibold bg-amber-100 text-amber-800 rounded">
+                                                      Late
+                                                    </span>
+                                                  );
+                                                }
+                                                if (totalMins > 0 && totalMins < 480) {
+                                                  if (isTodayBefore645) {
+                                                    return <span className="text-gray-500">-</span>;
+                                                  }
+                                                  return (
+                                                    <span className="inline-block px-[0.4vw] py-[0.1vw] text-[0.68vw] font-medium bg-red-100 text-red-700 rounded">
+                                                      &lt; 8h
+                                                    </span>
+                                                  );
+                                                }
+                                                return <span className="text-green-700 font-medium">OK</span>;
+                                              })()}
+                                            </td>
+                                          )}
                                         </>
                                       )}
                                       {/* Attendance-specific Task Columns */}

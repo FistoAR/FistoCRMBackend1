@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, Plus, Trash2, ExternalLink, Edit, X, ChevronDown, ChevronUp, Building2, Search, Tag } from 'lucide-react';
+import { useNotification } from '../NotificationContext';
 
 const API_URL = import.meta.env.VITE_API_BASE_URL || '';
 
@@ -99,7 +100,7 @@ function PlainAutocomplete({ value, onChange, suggestions, placeholder, classNam
 }
 
 
-function EditRow({ link, onSave, onCancel, metaCompanies, metaCategories }) {
+function EditRow({ link, onSave, onCancel, metaCompanies, metaCategories, canEditAll }) {
     const [form, setForm] = useState({
         companyName: link.companyName,
         projectName: link.projectName,
@@ -125,20 +126,20 @@ function EditRow({ link, onSave, onCancel, metaCompanies, metaCategories }) {
         <div className="flex items-start gap-[0.6vw] px-[1.6vh] py-[1.2vh] bg-indigo-50 border border-indigo-200 rounded-[1.2vh]">
             <div className="flex flex-col gap-[0.3vh] flex-1 min-w-0">
                 <label className="text-[1.1vh] font-bold text-slate-400 uppercase tracking-wider">Company</label>
-                <PlainAutocomplete value={form.companyName} onChange={v => setForm(p => ({ ...p, companyName: v }))}
-                    suggestions={metaCompanies} placeholder="Company" className={inputCls('companyName')} />
+                <PlainAutocomplete value={form.companyName} onChange={v => canEditAll && setForm(p => ({ ...p, companyName: v }))}
+                    suggestions={canEditAll ? metaCompanies : []} placeholder="Company" className={`${inputCls('companyName')} ${!canEditAll ? 'opacity-60 cursor-not-allowed bg-slate-100' : ''}`} />
                 {errors.companyName && <span className="text-[1.1vh] text-red-500">{errors.companyName}</span>}
             </div>
             <div className="flex flex-col gap-[0.3vh] flex-1 min-w-0">
                 <label className="text-[1.1vh] font-bold text-slate-400 uppercase tracking-wider">Project</label>
-                <input value={form.projectName} onChange={e => setForm(p => ({ ...p, projectName: e.target.value }))}
-                    className={inputCls('projectName')} />
+                <input value={form.projectName} disabled={!canEditAll} onChange={e => setForm(p => ({ ...p, projectName: e.target.value }))}
+                    className={`${inputCls('projectName')} ${!canEditAll ? 'opacity-60 cursor-not-allowed bg-slate-100' : ''}`} />
                 {errors.projectName && <span className="text-[1.1vh] text-red-500">{errors.projectName}</span>}
             </div>
             <div className="flex flex-col gap-[0.3vh] flex-1 min-w-0">
                 <label className="text-[1.1vh] font-bold text-slate-400 uppercase tracking-wider">Category</label>
-                <PlainAutocomplete value={form.category} onChange={v => setForm(p => ({ ...p, category: v }))}
-                    suggestions={metaCategories} placeholder="e.g. Frontend" className={inputCls('category')} />
+                <PlainAutocomplete value={form.category} onChange={v => canEditAll && setForm(p => ({ ...p, category: v }))}
+                    suggestions={canEditAll ? metaCategories : []} placeholder="e.g. Frontend" className={`${inputCls('category')} ${!canEditAll ? 'opacity-60 cursor-not-allowed bg-slate-100' : ''}`} />
             </div>
             <div className="flex flex-col gap-[0.3vh] flex-[2] min-w-0">
                 <label className="text-[1.1vh] font-bold text-slate-400 uppercase tracking-wider">URL</label>
@@ -161,11 +162,11 @@ function EditRow({ link, onSave, onCancel, metaCompanies, metaCategories }) {
 }
 
 // ── Company Group Card ────────────────────────────────────────────────────────
-function CompanyGroup({ companyName, links, onDelete, onUpdate, editingId, setEditingId, metaCompanies, metaCategories }) {
+function CompanyGroup({ companyName, links, onDelete, onUpdate, editingId, setEditingId, metaCompanies, metaCategories, hasFullAccess, currentUserId }) {
     const [collapsed, setCollapsed] = useState(true); // initially closed
 
     return (
-        <div className="bg-white border border-slate-200 rounded-[1.4vh] overflow-hidden shadow-sm">
+        <div className="bg-white border border-slate-200 rounded-[1.4vh] overflow-visible shadow-sm">
             <button
                 onClick={() => setCollapsed(o => !o)}
                 className="w-full flex items-center gap-[1vw] px-[1.6vh] py-[1.1vh] bg-slate-50 hover:bg-slate-100 border-none cursor-pointer transition-colors">
@@ -193,6 +194,7 @@ function CompanyGroup({ companyName, links, onDelete, onUpdate, editingId, setEd
                                         onCancel={() => setEditingId(null)}
                                         metaCompanies={metaCompanies}
                                         metaCategories={metaCategories}
+                                        canEditAll={hasFullAccess}
                                     />
                                 </div>
                             ) : (
@@ -220,10 +222,12 @@ function CompanyGroup({ companyName, links, onDelete, onUpdate, editingId, setEd
                                             className="p-[0.5vw] rounded-full cursor-pointer border-none bg-transparent hover:bg-indigo-100 transition-colors" title="Edit">
                                             <Edit className="w-[0.9vw] h-[0.9vw] text-blue-500" />
                                         </button>
-                                        <button onClick={() => onDelete(link._id)}
-                                            className="p-[0.5vw] rounded-full cursor-pointer border-none bg-transparent hover:bg-red-100 transition-colors" title="Delete">
-                                            <Trash2 className="w-[0.9vw] h-[0.9vw] text-red-500" />
-                                        </button>
+                                        {(hasFullAccess || (link.addedBy && link.addedBy === currentUserId)) && (
+                                            <button onClick={() => onDelete(link._id)}
+                                                className="p-[0.5vw] rounded-full cursor-pointer border-none bg-transparent hover:bg-red-100 transition-colors" title="Delete">
+                                                <Trash2 className="w-[0.9vw] h-[0.9vw] text-red-500" />
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
                             )}
@@ -237,11 +241,30 @@ function CompanyGroup({ companyName, links, onDelete, onUpdate, editingId, setEd
 
 // ── Main ProjectLinks ─────────────────────────────────────────────────────────
 export default function ProjectLinks() {
+    const { notify } = useNotification();
     const [grouped,    setGrouped]    = useState([]);
     const [loading,    setLoading]    = useState(false);
     const [saving,     setSaving]     = useState(false);
     const [showForm,   setShowForm]   = useState(false);
     const [editingId,  setEditingId]  = useState(null);
+
+    const currentUser = React.useMemo(() => {
+        try {
+            const raw = sessionStorage.getItem('user') || localStorage.getItem('user');
+            if (!raw) return { employeeId: '', role: '', isTeamHead: false };
+            const u = JSON.parse(raw);
+            return {
+                employeeId: u.userName || u.employeeId || '',
+                role: u.designation || '',
+                isTeamHead: !!u.teamHead,
+            };
+        } catch {
+            return { employeeId: '', role: '', isTeamHead: false };
+        }
+    }, []);
+
+    const hasFullAccess =
+        ['Admin', 'SBU', 'Project Head'].includes(currentUser.role) || currentUser.isTeamHead;
     const [form,       setForm]       = useState({ companyName: '', projectName: '', url: '', category: '' });
     const [errors,     setErrors]     = useState({});
     const [search,         setSearch]         = useState('');
@@ -318,13 +341,31 @@ export default function ProjectLinks() {
             });
             const data = await res.json();
             if (data.success) {
+                const newLink = data.data || { ...form, _id: Date.now().toString(), addedBy: userData.userName || '' };
+                setGrouped(prev => {
+                    const companyKey = (newLink.companyName || '').trim();
+                    const idx = prev.findIndex(g => g.companyName === companyKey);
+                    if (idx !== -1) {
+                        const updated = [...prev];
+                        updated[idx] = { ...updated[idx], links: [newLink, ...updated[idx].links] };
+                        return updated;
+                    }
+                    return [...prev, { companyName: companyKey, links: [newLink] }].sort((a, b) =>
+                        a.companyName.localeCompare(b.companyName)
+                    );
+                });
                 setForm({ companyName: '', projectName: '', url: '', category: '' });
                 setErrors({});
                 setShowForm(false);
-                await fetchLinks();
-                await fetchMeta();
+                fetchMeta();
+                notify({ title: 'Success', message: 'Project link added successfully' });
+            } else {
+                notify({ title: 'Error', message: data.message || 'Failed to add project link' });
             }
-        } catch (err) { console.error('Add link error:', err); }
+        } catch (err) {
+            console.error('Add link error:', err);
+            notify({ title: 'Error', message: 'Failed to add project link' });
+        }
         finally { setSaving(false); }
     };
 
@@ -337,17 +378,66 @@ export default function ProjectLinks() {
                 body: JSON.stringify(updatedForm),
             });
             const data = await res.json();
-            if (data.success) { await fetchLinks(); await fetchMeta(); }
-        } catch (err) { console.error('Update link error:', err); }
+            if (data.success) {
+                const updatedLink = data.data;
+                setGrouped(prev => {
+                    const targetCompany = ((updatedLink?.companyName ?? updatedForm.companyName) || '').trim();
+                    let moved = false;
+                    let mergedLink = updatedLink;
+                    const next = prev
+                        .map(g => {
+                            const existing = g.links.find(l => l._id === id);
+                            if (!existing) return g;
+                            mergedLink = updatedLink || { ...existing, ...updatedForm };
+                            if (g.companyName === targetCompany) {
+                                return { ...g, links: g.links.map(l => (l._id === id ? mergedLink : l)) };
+                            }
+                            moved = true;
+                            return { ...g, links: g.links.filter(l => l._id !== id) };
+                        })
+                        .filter(g => g.links.length > 0);
+
+                    if (moved && mergedLink) {
+                        const targetIdx = next.findIndex(g => g.companyName === targetCompany);
+                        if (targetIdx !== -1) {
+                            next[targetIdx] = { ...next[targetIdx], links: [mergedLink, ...next[targetIdx].links] };
+                        } else {
+                            next.push({ companyName: targetCompany, links: [mergedLink] });
+                            next.sort((a, b) => a.companyName.localeCompare(b.companyName));
+                        }
+                    }
+                    return next;
+                });
+                fetchMeta();
+                notify({ title: 'Success', message: 'Project link updated successfully' });
+            } else {
+                notify({ title: 'Error', message: data.message || 'Failed to update project link' });
+            }
+        } catch (err) {
+            console.error('Update link error:', err);
+            notify({ title: 'Error', message: 'Failed to update project link' });
+        }
     };
 
     // ── Delete ──
     const handleDelete = async (id) => {
         try {
-            await fetch(`${API_URL}/projectLinks/${id}`, { method: 'DELETE' });
-            await fetchLinks();
-            await fetchMeta();
-        } catch (err) { console.error('Delete link error:', err); }
+            const res = await fetch(`${API_URL}/projectLinks/${id}`, { method: 'DELETE' });
+            if (res.ok) {
+                setGrouped(prev =>
+                    prev
+                        .map(g => ({ ...g, links: g.links.filter(l => l._id !== id) }))
+                        .filter(g => g.links.length > 0)
+                );
+                fetchMeta();
+                notify({ title: 'Success', message: 'Project link deleted successfully' });
+            } else {
+                notify({ title: 'Error', message: 'Failed to delete project link' });
+            }
+        } catch (err) {
+            console.error('Delete link error:', err);
+            notify({ title: 'Error', message: 'Failed to delete project link' });
+        }
     };
 
     const inputCls = (field) =>
@@ -455,6 +545,8 @@ export default function ProjectLinks() {
                             setEditingId={setEditingId}
                             metaCompanies={metaCompanies}
                             metaCategories={metaCategories}
+                            hasFullAccess={hasFullAccess}
+                            currentUserId={currentUser.employeeId}
                         />
                     ))}
                 </div>

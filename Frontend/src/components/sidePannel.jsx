@@ -588,6 +588,9 @@ export default function Sidebar() {
       Boolean(isTeamHead);
 
     const items = allSystemItems.filter((item) => {
+      if (item.path === "/passwordManagement" && designation !== "Admin") {
+        return false;
+      }
       if (item.path === "/weeklyReportsReview") {
         return isHeadOrAdmin;
       }

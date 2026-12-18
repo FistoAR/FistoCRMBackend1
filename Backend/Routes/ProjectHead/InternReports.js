@@ -643,6 +643,7 @@ router.get("/all-reports", async (req, res) => {
       allEmployeesList,
       rawDayReports,
       rawUnscheduledTasks,
+      rawPermissionRequests,
     ] = await Promise.all([
       queryWithRetry(attendanceQuery, params),
       queryWithRetry(leaveQuery, leaveParams),
@@ -652,6 +653,13 @@ router.get("/all-reports", async (req, res) => {
       `),
       DayReport.find(mongoTaskMatch).select("employeeID createdAt").lean(),
       UnscheduledTask.find(mongoTaskMatch).select("employeeID createdAt").lean(),
+      queryWithRetry(`
+        SELECT pr.*, ed.employee_name, ed.designation, ed.employee_id AS ed_emp_id, ed.intern_id AS ed_intern_id
+        FROM permission_requests pr
+        JOIN employees_details ed ON (pr.employee_id = ed.employee_id OR (ed.intern_id IS NOT NULL AND pr.employee_id = ed.intern_id))
+        ORDER BY pr.permission_date DESC
+        LIMIT 500
+      `),
     ]);
 
     const employeeMap = new Map();
@@ -798,6 +806,46 @@ router.get("/all-reports", async (req, res) => {
       }
       return true;
     });
+
+    // Attach permission_requests to matching employee+date rows
+    const toIstDateStr = (val) => {
+      if (!val) return "";
+      if (typeof val === "string" && /^\d{4}-\d{2}-\d{2}/.test(val)) return val.slice(0, 10);
+      const d = new Date(val);
+      if (Number.isNaN(d.getTime())) return "";
+      return new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    };
+    const permMap = new Map();
+    for (const pr of (typeof rawPermissionRequests !== "undefined" ? rawPermissionRequests : []) || []) {
+      const dStr = toIstDateStr(pr.permission_date);
+      const empId = String(pr.employee_id || "").trim();
+      if (!dStr || !empId) continue;
+      const permObj = {
+        project_name: "PERMISSION",
+        task_name: `${String(pr.from_time || "").slice(0, 5)} - ${String(pr.to_time || "").slice(0, 5)} (${pr.duration_minutes || 0} mins)`,
+        outcome: pr.reason || "Permission Request",
+        status: pr.status || "Pending",
+        task_type: "permission",
+        percentage: 0,
+      };
+      for (const eid of [pr.employee_id, pr.ed_emp_id, pr.ed_intern_id]) {
+        const cleanId = String(eid || "").trim();
+        if (!cleanId) continue;
+        const key = `${cleanId}::${dStr}`;
+        if (!permMap.has(key)) permMap.set(key, []);
+        if (!permMap.get(key).some((x) => x.task_name === permObj.task_name)) {
+          permMap.get(key).push(permObj);
+        }
+      }
+    }
+    for (const rep of (typeof filteredProcessedReports !== "undefined" ? filteredProcessedReports : [])) {
+      const dStr = toIstDateStr(rep.date);
+      const empId = String(rep.employee_id || "").trim();
+      const matched = permMap.get(`${empId}::${dStr}`);
+      if (matched && matched.length > 0) {
+        rep.tasks = [...(rep.tasks || []), ...matched];
+      }
+    }
 
     const responseData = {
       success: true,
@@ -1154,6 +1202,46 @@ router.get("/management-reports", async (req, res) => {
     const offset = parseInt(req.query.offset) || 0;
     const paginatedReports = combinedReports.slice(offset, offset + limit);
 
+    // Attach permission_requests to matching employee+date rows
+    const toIstDateStr = (val) => {
+      if (!val) return "";
+      if (typeof val === "string" && /^\d{4}-\d{2}-\d{2}/.test(val)) return val.slice(0, 10);
+      const d = new Date(val);
+      if (Number.isNaN(d.getTime())) return "";
+      return new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    };
+    const permMap = new Map();
+    for (const pr of (typeof rawPermissionRequests !== "undefined" ? rawPermissionRequests : []) || []) {
+      const dStr = toIstDateStr(pr.permission_date);
+      const empId = String(pr.employee_id || "").trim();
+      if (!dStr || !empId) continue;
+      const permObj = {
+        project_name: "PERMISSION",
+        task_name: `${String(pr.from_time || "").slice(0, 5)} - ${String(pr.to_time || "").slice(0, 5)} (${pr.duration_minutes || 0} mins)`,
+        outcome: pr.reason || "Permission Request",
+        status: pr.status || "Pending",
+        task_type: "permission",
+        percentage: 0,
+      };
+      for (const eid of [pr.employee_id, pr.ed_emp_id, pr.ed_intern_id]) {
+        const cleanId = String(eid || "").trim();
+        if (!cleanId) continue;
+        const key = `${cleanId}::${dStr}`;
+        if (!permMap.has(key)) permMap.set(key, []);
+        if (!permMap.get(key).some((x) => x.task_name === permObj.task_name)) {
+          permMap.get(key).push(permObj);
+        }
+      }
+    }
+    for (const rep of (typeof filteredProcessedReports !== "undefined" ? filteredProcessedReports : [])) {
+      const dStr = toIstDateStr(rep.date);
+      const empId = String(rep.employee_id || "").trim();
+      const matched = permMap.get(`${empId}::${dStr}`);
+      if (matched && matched.length > 0) {
+        rep.tasks = [...(rep.tasks || []), ...matched];
+      }
+    }
+
     const responseData = {
       success: true,
       reports: paginatedReports,
@@ -1381,6 +1469,46 @@ router.get("/reports/:employee_id", async (req, res) => {
       }
       return true;
     });
+
+    // Attach permission_requests to matching employee+date rows
+    const toIstDateStr = (val) => {
+      if (!val) return "";
+      if (typeof val === "string" && /^\d{4}-\d{2}-\d{2}/.test(val)) return val.slice(0, 10);
+      const d = new Date(val);
+      if (Number.isNaN(d.getTime())) return "";
+      return new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    };
+    const permMap = new Map();
+    for (const pr of (typeof rawPermissionRequests !== "undefined" ? rawPermissionRequests : []) || []) {
+      const dStr = toIstDateStr(pr.permission_date);
+      const empId = String(pr.employee_id || "").trim();
+      if (!dStr || !empId) continue;
+      const permObj = {
+        project_name: "PERMISSION",
+        task_name: `${String(pr.from_time || "").slice(0, 5)} - ${String(pr.to_time || "").slice(0, 5)} (${pr.duration_minutes || 0} mins)`,
+        outcome: pr.reason || "Permission Request",
+        status: pr.status || "Pending",
+        task_type: "permission",
+        percentage: 0,
+      };
+      for (const eid of [pr.employee_id, pr.ed_emp_id, pr.ed_intern_id]) {
+        const cleanId = String(eid || "").trim();
+        if (!cleanId) continue;
+        const key = `${cleanId}::${dStr}`;
+        if (!permMap.has(key)) permMap.set(key, []);
+        if (!permMap.get(key).some((x) => x.task_name === permObj.task_name)) {
+          permMap.get(key).push(permObj);
+        }
+      }
+    }
+    for (const rep of (typeof filteredProcessedReports !== "undefined" ? filteredProcessedReports : [])) {
+      const dStr = toIstDateStr(rep.date);
+      const empId = String(rep.employee_id || "").trim();
+      const matched = permMap.get(`${empId}::${dStr}`);
+      if (matched && matched.length > 0) {
+        rep.tasks = [...(rep.tasks || []), ...matched];
+      }
+    }
 
     const responseData = {
       success: true,

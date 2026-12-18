@@ -1481,7 +1481,7 @@ router.get("/today-summary", async (req, res) => {
       },
       percentage: { $lt: 100 },
     })
-      .select("taskName projectId employee activities status startDate endDate percentage")
+      .select("taskName projectId employee activities status startDate endDate percentage assigned_by assignedBy createdBy")
       .lean();
 
     const isActiveToday = (s, e) => {
@@ -1493,7 +1493,7 @@ router.get("/today-summary", async (req, res) => {
 
     const projectIds = [...new Set(tasks.map((t) => String(t.projectId)).filter(Boolean))];
     const projects = projectIds.length
-      ? await Project_Details.find({ _id: { $in: projectIds } }).select("projectName status").lean()
+      ? await Project_Details.find({ _id: { $in: projectIds } }).select("projectName status employeeID").lean()
       : [];
     const inactiveProjIds = new Set(
       projects
@@ -1503,6 +1503,7 @@ router.get("/today-summary", async (req, res) => {
         .map((p) => String(p._id)),
     );
     const projMap = new Map(projects.map((p) => [String(p._id), p.projectName || ""]));
+    const projEmpMap = new Map(projects.map((p) => [String(p._id), p.employeeID || ""]));
 
     const { DayReport } = require("../../Models/DB_Collections");
     const dayReports = await DayReport.find({
@@ -1517,10 +1518,10 @@ router.get("/today-summary", async (req, res) => {
     const dayTaskIds = [...new Set(dayReports.map((d) => String(d.taskId)).filter(Boolean))];
     const dayProjIds = [...new Set(dayReports.map((d) => String(d.projectId)).filter(Boolean))];
     const [dayTasks, dayProjs] = await Promise.all([
-      dayTaskIds.length ? Tasks.find({ _id: { $in: dayTaskIds } }).select("taskName").lean() : [],
+      dayTaskIds.length ? Tasks.find({ _id: { $in: dayTaskIds } }).select("taskName assigned_by assignedBy createdBy").lean() : [],
       dayProjIds.length ? Project_Details.find({ _id: { $in: dayProjIds } }).select("projectName").lean() : [],
     ]);
-    const dayTaskMap = new Map(dayTasks.map((t) => [String(t._id), t.taskName || "Task"]));
+    const dayTaskMap = new Map(dayTasks.map((t) => [String(t._id), { taskName: t.taskName || "Task", assignedBy: t.assigned_by?.name || t.assignedBy?.name || t.assignedBy?.employeeName || t.assignedByName || t.assignedBy || t.createdBy || "" }]));
     const dayProjMap = new Map(dayProjs.map((p) => [String(p._id), p.projectName || ""]));
 
     const startedByEmployee = {};
@@ -1528,11 +1529,11 @@ router.get("/today-summary", async (req, res) => {
       const eid = String(dr.employeeID || "");
       if (!eid) continue;
       if (!startedByEmployee[eid]) startedByEmployee[eid] = [];
-      const tName = dayTaskMap.get(String(dr.taskId)) || "Task";
+      const tInfo = dayTaskMap.get(String(dr.taskId)) || { taskName: "Task", assignedBy: "" };
       const pName = dayProjMap.get(String(dr.projectId)) || "";
-      const label = pName ? `${tName} (${pName})` : tName;
-      if (!startedByEmployee[eid].includes(label)) {
-        startedByEmployee[eid].push(label);
+      const label = pName ? `${tInfo.taskName} (${pName})` : tInfo.taskName;
+      if (!startedByEmployee[eid].some((x) => (typeof x === "string" ? x : x.label) === label)) {
+        startedByEmployee[eid].push({ label, assignedBy: tInfo.assignedBy });
       }
     }
 
@@ -1565,6 +1566,7 @@ router.get("/today-summary", async (req, res) => {
           startDate: t.startDate || null,
           endDate: t.endDate || null,
           startedToday: startedSet.has(`${String(t.employee)}::${String(t._id)}`),
+          assignedBy: t.assigned_by?.name || t.assignedBy?.name || t.assignedBy?.employeeName || t.assignedByName || t.assignedBy || t.createdBy || projEmpMap.get(String(t.projectId)) || "",
         });
       } else if (t.employee && isOverdue(t.endDate, t.status)) {
         addOverdue(String(t.employee), {
@@ -1583,6 +1585,7 @@ router.get("/today-summary", async (req, res) => {
               startDate: act.startDate || t.startDate || null,
               endDate: act.endDate || t.endDate || null,
               startedToday: startedSet.has(`${String(act.employee)}::${String(t._id)}`),
+              assignedBy: act.assigned_by?.name || act.assignedBy?.name || act.assignedBy?.employeeName || act.assignedByName || act.assignedBy || t.assigned_by?.name || t.assignedBy?.name || t.assignedBy?.employeeName || t.assignedByName || t.assignedBy || t.createdBy || projEmpMap.get(String(t.projectId)) || "",
             });
           } else if (act.employee && isOverdue(act.endDate || t.endDate, act.status || t.status)) {
             addOverdue(String(act.employee), {

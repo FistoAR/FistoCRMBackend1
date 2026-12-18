@@ -13,6 +13,7 @@ import useSocketNotifications from "./Service/useSocketNotifications";
 import useAttendanceWorker from "./Service/Attendance/useAttendanceWorker";
 import useDayTaskWorker from "./Service/DayTask/useDayTaskWorker";
 import NoTasksAssignedModal from "./components/ProjectModule/NoTasksAssignedModal";
+import PendingPermissionReminder from "./components/Notification/PendingPermissionReminder";
 
 // Error Boundary & Context
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -111,6 +112,7 @@ function MainLayout({ children }) {
         isOpen={noTaskModalOpen}
         onClose={() => setNoTaskModalOpen(false)}
       />
+      <PendingPermissionReminder />
     </div>
   );
 }

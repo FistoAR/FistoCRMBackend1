@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   CheckCircle,
   Loader2,
@@ -22,6 +23,23 @@ const EmployeeRequest = () => {
 
   const [mainTab, setMainTab] = useState("applyLeave");
   const [subTab, setSubTab] = useState("leave");
+  const [searchParams] = useSearchParams();
+
+  useEffect(() => {
+    if (searchParams.get("tab") === "permission") {
+      setMainTab("requestPermission");
+      setSubTab("permission");
+      const dateParam = searchParams.get("date") || "";
+      const fromParam = searchParams.get("from") || "09:30";
+      const toParam = searchParams.get("to") || "";
+      setFormData((prev) => ({
+        ...prev,
+        permissionDate: dateParam,
+        fromTime: fromParam,
+        toTime: toParam,
+      }));
+    }
+  }, [searchParams]);
 
   const [formData, setFormData] = useState({
     leaveType: "",
