@@ -448,7 +448,7 @@ export default function NoteComponent() {
         className="rounded-xl"
         style={{
           width: "100%",
-          height: "78vh",
+          height: "95vh",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -484,7 +484,7 @@ export default function NoteComponent() {
       style={{
         position: "relative",
         width: "100%",
-        height: "78vh",
+        height: "95vh",
         overflow: "hidden",
         background:
           "linear-gradient(160deg, #f8f9fb 0%, #eef1f5 50%, #e3e8ef 100%)",
@@ -705,7 +705,7 @@ export default function NoteComponent() {
         <div
           style={{
             width: "100%",
-            height: "calc(78vh - 52px)",
+            height: "calc(88vh - 52px)",
             overflowY: "auto",
             overflowX: "hidden",
           }}
@@ -767,39 +767,57 @@ export default function NoteComponent() {
       )}
 
       {/* Free Mode */}
-      {!isGridMode &&
-        filteredContainers.map((container) => (
-          <SafeDraggable
-            key={container.id}
-            position={freePositions[container.id] || { x: 20, y: 60 }}
-            onStop={(e, data) =>
-              updateFreePosition(container.id, data.x, data.y)
-            }
-            bounds="parent"
-          >
-            <div style={{ width: window.innerWidth * 0.3, maxHeight: "70vh" }}>
-              <ContainerCard
-                container={container}
-                selected={selected}
-                setSelected={setSelected}
-                update={update}
-                updateSection={updateSection}
-                updateField={updateField}
-                addSectionToContainer={addSectionToContainer}
-                addFieldToSection={addFieldToSection}
-                deleteField={deleteField}
-                deleteSection={deleteSection}
-                deleteContainer={deleteContainer}
-                duplicateContainer={duplicateContainer}
-                expandedSections={expandedSections}
-                toggleSectionExpanded={toggleSectionExpanded}
-                isEditing={!!editingContainers[container.id]}
-                toggleEditing={toggleEditing}
-                searchQuery={searchQuery}
-              />
-            </div>
-          </SafeDraggable>
-        ))}
+      {!isGridMode && (
+        <div
+          style={{
+            position: "relative",
+            width: "100%",
+            height: "calc(88vh - 52px)",
+            overflow: "auto",
+          }}
+        >
+          {filteredContainers.map((container, index) => {
+            const col = index % 3;
+            const row = Math.floor(index / 3);
+            const defaultPos = {
+              x: 20 + col * Math.max(320, window.innerWidth * 0.31),
+              y: 20 + row * 240,
+            };
+            return (
+              <SafeDraggable
+                key={container.id}
+                position={freePositions[container.id] || defaultPos}
+                onStop={(e, data) =>
+                  updateFreePosition(container.id, data.x, data.y)
+                }
+                bounds={{ top: 0, left: 0 }}
+              >
+                <div style={{ width: window.innerWidth * 0.3, maxHeight: "70vh" }}>
+                  <ContainerCard
+                    container={container}
+                    selected={selected}
+                    setSelected={setSelected}
+                    update={update}
+                    updateSection={updateSection}
+                    updateField={updateField}
+                    addSectionToContainer={addSectionToContainer}
+                    addFieldToSection={addFieldToSection}
+                    deleteField={deleteField}
+                    deleteSection={deleteSection}
+                    deleteContainer={deleteContainer}
+                    duplicateContainer={duplicateContainer}
+                    expandedSections={expandedSections}
+                    toggleSectionExpanded={toggleSectionExpanded}
+                    isEditing={!!editingContainers[container.id]}
+                    toggleEditing={toggleEditing}
+                    searchQuery={searchQuery}
+                  />
+                </div>
+              </SafeDraggable>
+            );
+          })}
+        </div>
+      )}
 
       {/* Empty */}
       {containers.length === 0 && !loading && (

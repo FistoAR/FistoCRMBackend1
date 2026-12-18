@@ -117,6 +117,12 @@ const ALL_SYSTEM_TABS = [
     desc: "Review & Print Team Weekly Reports",
     path: "/weeklyReportsReview",
   },
+  {
+    group: "Project Management",
+    label: "Master Resource",
+    desc: "Shared Master Files & Drive",
+    path: "/masterResource",
+  },
 
   // ─── Management Section ───
   {
@@ -157,6 +163,12 @@ const ALL_SYSTEM_TABS = [
   },
   {
     group: "Management",
+    label: "Password Management",
+    desc: "Manage Company & Service Credentials",
+    path: "/passwordManagement",
+  },
+  {
+    group: "Management",
     label: "Generate PDF",
     desc: "Generate Official HR & Finance PDF Documents",
     path: "/generatePdf",
@@ -168,12 +180,6 @@ const ALL_SYSTEM_TABS = [
     label: "Dashboard",
     desc: "Marketing Dashboard Overview",
     path: "/dashboard",
-  },
-  {
-    group: "General",
-    label: "Master Resource",
-    desc: "Shared Master Files & Drive",
-    path: "/masterResource",
   },
   {
     group: "General",

@@ -327,6 +327,7 @@ const getMenuConfig = () => ({
     { path: "/budgets", icon: AddReportIcon, label: "Budget's" },
     { path: "/marketingLeeds", icon: CallsIcon, label: "Marketing Leeds" },
     { path: "/roleAccess", icon: hrActivityIcon, label: "Role Access" },
+    { path: "/passwordManagement", icon: hrActivityIcon, label: "Password Management" },
     { path: "/generatePdf", icon: AddReportIcon, label: "Generate PDF" },
   ],
   project: [
@@ -334,12 +335,12 @@ const getMenuConfig = () => ({
     { path: "/projects", icon: ProjectIcon, label: "Projects" },
     { path: "/unscheduledTask", icon: MessageIcon, label: "Unscheduled Task" },
     { path: "/taskCalendar", icon: CalendarIcon, label: "Task's Calendar" },
+    { path: "/masterResource", icon: MasterResource, label: "Master Resource" },
     // { path: "/weeklyReport", icon: AddReportIcon, label: "Weekly Report" },
     // { path: "/weeklyReportsReview", icon: WorkDoneIcon, label: "Weekly Reports Review" },
   ],
   common: [
     { path: "/dashboard", icon: dashboardIcon, label: "Dashboard" },
-    { path: "/masterResource", icon: MasterResource, label: "Master Resource" },
     {
       path: "/employeeReports",
       icon: AddReportIcon,

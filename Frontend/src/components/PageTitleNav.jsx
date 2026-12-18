@@ -25,6 +25,7 @@ export function usePageTitle() {
     "/generatePdf": "Generate PDF",
     "/marketingLeeds": "Marketing Leeds",
     "/roleAccess": "Role Access",
+    "/passwordManagement": "Password Management",
     "/report": "Report",
     "/calendar": "Calendar",
     "/workdone": "Workdone",
