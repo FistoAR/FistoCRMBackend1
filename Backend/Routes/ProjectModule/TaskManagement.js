@@ -1465,9 +1465,23 @@ router.get("/today-summary", async (req, res) => {
     const todayEnd = new Date(Date.UTC(endParts.y, endParts.m, endParts.d, 23, 59, 59, 999) - IST_OFFSET_MS);
 
     const tasks = await Tasks.find({
-      status: { $nin: ["Completed", "completed", "Canceled", "canceled", "Cancelled", "cancelled"] },
+      status: {
+        $nin: [
+          "Completed",
+          "completed",
+          "Canceled",
+          "canceled",
+          "Cancelled",
+          "cancelled",
+          "On Hold",
+          "on hold",
+          "Hold",
+          "hold",
+        ],
+      },
+      percentage: { $lt: 100 },
     })
-      .select("taskName projectId employee activities status startDate endDate")
+      .select("taskName projectId employee activities status startDate endDate percentage")
       .lean();
 
     const isActiveToday = (s, e) => {
@@ -1479,8 +1493,15 @@ router.get("/today-summary", async (req, res) => {
 
     const projectIds = [...new Set(tasks.map((t) => String(t.projectId)).filter(Boolean))];
     const projects = projectIds.length
-      ? await Project_Details.find({ _id: { $in: projectIds } }).select("projectName").lean()
+      ? await Project_Details.find({ _id: { $in: projectIds } }).select("projectName status").lean()
       : [];
+    const inactiveProjIds = new Set(
+      projects
+        .filter((p) =>
+          ["Completed", "completed", "Canceled", "canceled", "Cancelled", "cancelled", "On Hold", "on hold", "Hold", "hold"].includes(p.status),
+        )
+        .map((p) => String(p._id)),
+    );
     const projMap = new Map(projects.map((p) => [String(p._id), p.projectName || ""]));
 
     const { DayReport } = require("../../Models/DB_Collections");
@@ -1494,10 +1515,13 @@ router.get("/today-summary", async (req, res) => {
     );
 
     const dayTaskIds = [...new Set(dayReports.map((d) => String(d.taskId)).filter(Boolean))];
-    const dayTasks = dayTaskIds.length
-      ? await Tasks.find({ _id: { $in: dayTaskIds } }).select("taskName").lean()
-      : [];
+    const dayProjIds = [...new Set(dayReports.map((d) => String(d.projectId)).filter(Boolean))];
+    const [dayTasks, dayProjs] = await Promise.all([
+      dayTaskIds.length ? Tasks.find({ _id: { $in: dayTaskIds } }).select("taskName").lean() : [],
+      dayProjIds.length ? Project_Details.find({ _id: { $in: dayProjIds } }).select("projectName").lean() : [],
+    ]);
     const dayTaskMap = new Map(dayTasks.map((t) => [String(t._id), t.taskName || "Task"]));
+    const dayProjMap = new Map(dayProjs.map((p) => [String(p._id), p.projectName || ""]));
 
     const startedByEmployee = {};
     for (const dr of dayReports) {
@@ -1505,8 +1529,10 @@ router.get("/today-summary", async (req, res) => {
       if (!eid) continue;
       if (!startedByEmployee[eid]) startedByEmployee[eid] = [];
       const tName = dayTaskMap.get(String(dr.taskId)) || "Task";
-      if (!startedByEmployee[eid].includes(tName)) {
-        startedByEmployee[eid].push(tName);
+      const pName = dayProjMap.get(String(dr.projectId)) || "";
+      const label = pName ? `${tName} (${pName})` : tName;
+      if (!startedByEmployee[eid].includes(label)) {
+        startedByEmployee[eid].push(label);
       }
     }
 
@@ -1529,6 +1555,7 @@ router.get("/today-summary", async (req, res) => {
     };
 
     for (const t of tasks) {
+      if (inactiveProjIds.has(String(t.projectId))) continue;
       const pName = projMap.get(String(t.projectId)) || "";
       if (t.employee && isActiveToday(t.startDate, t.endDate)) {
         addForEmp(String(t.employee), {

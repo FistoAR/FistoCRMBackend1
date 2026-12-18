@@ -54,10 +54,10 @@ const EmployeeCalendar = () => {
       );
       const data = await response.json();
       if (data.employees && Array.isArray(data.employees)) {
-        return data.employees.filter(
-          (emp) =>
-            ["Software Developer", "3D", "UI/UX"].includes(emp.designation) 
-        );
+        return data.employees.filter((emp) => {
+          const des = String(emp.designation || "").trim().toLowerCase();
+          return !["admin", "project head", "sbu", "sbu head", "maid"].includes(des);
+        });
       }
       return [];
     },
@@ -294,6 +294,8 @@ const EmployeeCalendar = () => {
   const [startedByEmployee, setStartedByEmployee] = useState({});
   const [overdueByEmployee, setOverdueByEmployee] = useState({});
   const [collapsedAllocEmp, setCollapsedAllocEmp] = useState({});
+  const [allocSearch, setAllocSearch] = useState("");
+  const [allocFilter, setAllocFilter] = useState("all"); // "all" | "started" | "not_started" | "has_free"
 
   const toggleAllocEmp = (empId) => {
     setCollapsedAllocEmp((prev) => ({ ...prev, [empId]: !prev[empId] }));
@@ -309,6 +311,32 @@ const EmployeeCalendar = () => {
       month: "2-digit",
       year: "numeric",
     });
+  };
+
+  const getFreeDateSummary = (empTasks, fromIso, toIso) => {
+    if (!fromIso || !toIso || fromIso === toIso) return null;
+    const toIstIso = (dt) => {
+      if (!dt) return null;
+      const d = new Date(dt);
+      if (Number.isNaN(d.getTime())) return null;
+      return new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    };
+    const freeDays = [];
+    let cur = new Date(fromIso + "T00:00:00Z");
+    const end = new Date(toIso + "T00:00:00Z");
+    while (cur <= end) {
+      const iso = cur.toISOString().slice(0, 10);
+      const covered = empTasks.some((t) => {
+        const s = toIstIso(t.startDate);
+        const e = toIstIso(t.endDate) || s;
+        return s && iso >= s && iso <= e;
+      });
+      if (!covered) freeDays.push(iso);
+      cur.setUTCDate(cur.getUTCDate() + 1);
+    }
+    if (freeDays.length === 0) return null;
+    const fmt = (iso) => iso.split("-").reverse().slice(0, 2).join("/");
+    return `${fmt(freeDays[0])} - ${fmt(freeDays[freeDays.length - 1])} (${freeDays.length}d free)`;
   };
 
   const fetchAllocationForRange = async (fromD, toD) => {
@@ -758,7 +786,7 @@ const EmployeeCalendar = () => {
                 : "border-blue-600 text-blue-600 bg-blue-50 hover:bg-blue-100"
             }`}
           >
-            {showAllocationView ? "Back to Calendar" : "Today's Allocation"}
+            {showAllocationView ? "Back to Calendar" : "Task Allocation"}
           </button>
 
           <div className="flex items-center justify-between rounded-full gap-[0.1vw]">
@@ -811,6 +839,23 @@ const EmployeeCalendar = () => {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-[0.6vw]">
+                <input
+                  type="text"
+                  placeholder="Search employee, project, task..."
+                  value={allocSearch}
+                  onChange={(e) => setAllocSearch(e.target.value)}
+                  className="border border-gray-300 rounded-[0.5vw] px-[0.7vw] py-[0.3vw] text-[0.8vw] w-[14vw]"
+                />
+                <select
+                  value={allocFilter}
+                  onChange={(e) => setAllocFilter(e.target.value)}
+                  className="border border-gray-300 rounded-[0.5vw] px-[0.6vw] py-[0.3vw] text-[0.8vw] bg-white cursor-pointer"
+                >
+                  <option value="all">All</option>
+                  <option value="started">Started Only</option>
+                  <option value="not_started">Not Started Only</option>
+                  <option value="has_free">Has Free Days</option>
+                </select>
                 <div className="flex items-center gap-[0.4vw]">
                   <label className="text-[0.8vw] font-medium text-gray-700">From:</label>
                   <input
@@ -858,33 +903,81 @@ const EmployeeCalendar = () => {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-[1vw]">
-                <div className="border border-green-200 bg-green-50/40 rounded-[0.8vw] p-[0.9vw] space-y-[0.7vw]">
-                  <h4 className="text-[0.9vw] font-semibold text-green-800">
+                <div className="border border-slate-300 bg-slate-50/70 rounded-[0.8vw] p-[0.9vw] space-y-[0.7vw]">
+                  <h4 className="text-[0.9vw] font-semibold text-gray-900">
                     Allocated (
-                    {activeOnlyEmployees.filter(
-                      (e) => (allocationData[e.employee_id] || []).length > 0,
-                    ).length}
+                    {
+                      activeOnlyEmployees.filter((e) => {
+                        const empTasks = allocationData[e.employee_id] || [];
+                        if (empTasks.length === 0) return false;
+                        const q = allocSearch.trim().toLowerCase();
+                        if (q) {
+                          const matchEmp =
+                            (e.employee_name || "").toLowerCase().includes(q) ||
+                            (e.employee_id || "").toLowerCase().includes(q);
+                          const matchTask = empTasks.some(
+                            (t) =>
+                              (t.taskName || "").toLowerCase().includes(q) ||
+                              (t.projectName || "").toLowerCase().includes(q),
+                          );
+                          if (!matchEmp && !matchTask) return false;
+                        }
+                        if (allocFilter === "started") return empTasks.some((t) => t.startedToday);
+                        if (allocFilter === "not_started") return empTasks.some((t) => !t.startedToday);
+                        if (allocFilter === "has_free") {
+                          return Boolean(getFreeDateSummary(empTasks, allocationFromDate, allocationToDate));
+                        }
+                        return true;
+                      }).length
+                    }
                     )
                   </h4>
                   <div className="space-y-[0.6vw] max-h-[60vh] overflow-y-auto pr-[0.3vw]">
                     {activeOnlyEmployees
-                      .filter((e) => (allocationData[e.employee_id] || []).length > 0)
+                      .filter((e) => {
+                        const empTasks = allocationData[e.employee_id] || [];
+                        if (empTasks.length === 0) return false;
+                        const q = allocSearch.trim().toLowerCase();
+                        if (q) {
+                          const matchEmp =
+                            (e.employee_name || "").toLowerCase().includes(q) ||
+                            (e.employee_id || "").toLowerCase().includes(q);
+                          const matchTask = empTasks.some(
+                            (t) =>
+                              (t.taskName || "").toLowerCase().includes(q) ||
+                              (t.projectName || "").toLowerCase().includes(q),
+                          );
+                          if (!matchEmp && !matchTask) return false;
+                        }
+                        if (allocFilter === "started") {
+                          return empTasks.some((t) => t.startedToday);
+                        }
+                        if (allocFilter === "not_started") {
+                          return empTasks.some((t) => !t.startedToday);
+                        }
+                        if (allocFilter === "has_free") {
+                          return Boolean(
+                            getFreeDateSummary(empTasks, allocationFromDate, allocationToDate),
+                          );
+                        }
+                        return true;
+                      })
                       .map((emp) => {
                         const empTasks = allocationData[emp.employee_id] || [];
                         const isCollapsed = !!collapsedAllocEmp[emp.employee_id];
                         return (
                           <div
                             key={emp.employee_id}
-                            className="bg-white border border-green-200 rounded-[0.6vw] overflow-hidden"
+                            className="bg-white border border-slate-300 rounded-[0.6vw] overflow-hidden shadow-sm"
                           >
                             <button
                               type="button"
                               onClick={() => toggleAllocEmp(emp.employee_id)}
-                              className="cursor-pointer focus:outline-none w-full px-[0.8vw] py-[0.6vw] flex items-center justify-between hover:bg-green-50/50 transition-colors"
+                              className="cursor-pointer focus:outline-none w-full px-[0.8vw] py-[0.6vw] flex items-center justify-between hover:bg-slate-50 transition-colors"
                             >
                               <div className="flex items-center gap-[0.4vw]">
                                 <ChevronRight
-                                  className={`w-[1vw] h-[1vw] text-gray-500 transition-transform ${
+                                  className={`w-[1vw] h-[1vw] text-gray-900 transition-transform ${
                                     isCollapsed ? "" : "rotate-90"
                                   }`}
                                 />
@@ -892,41 +985,70 @@ const EmployeeCalendar = () => {
                                   {emp.employee_name}
                                 </span>
                               </div>
-                              <span className="text-[0.75vw] text-green-700 font-medium bg-green-100 px-[0.5vw] py-[0.15vw] rounded-full">
+                              <span className="text-[0.75vw] text-slate-700 font-medium bg-slate-100 border border-slate-200 px-[0.5vw] py-[0.15vw] rounded-full">
                                 {empTasks.length} task{empTasks.length > 1 ? "s" : ""}
                               </span>
                             </button>
 
                             {!isCollapsed && (
-                              <div className="px-[0.8vw] pb-[0.7vw] pt-[0.2vw] space-y-[0.5vw] border-t border-green-100">
-                                {empTasks.map((t, i) => (
-                                  <div
-                                    key={i}
-                                    className="bg-gray-50/80 border border-gray-200 rounded-[0.45vw] p-[0.55vw] space-y-[0.25vw]"
-                                  >
-                                    <div className="flex items-start justify-between gap-[0.4vw]">
-                                      <span className="text-[0.8vw] font-medium text-gray-900">
-                                        {t.taskName}
-                                      </span>
-                                      <div className="flex items-center gap-[0.3vw] shrink-0">
-                                        {t.startedToday && (
-                                          <span className="px-[0.4vw] py-[0.1vw] text-[0.68vw] font-semibold bg-green-100 text-green-800 rounded">
-                                            Started
+                              <div className="px-[0.8vw] pb-[0.7vw] pt-[0.5vw] border-t border-slate-200 grid grid-cols-12 gap-[0.6vw] items-start">
+                                <div className="col-span-8 space-y-[0.5vw]">
+                                  {empTasks.map((t, i) => (
+                                    <div
+                                      key={i}
+                                      className="bg-slate-50 border border-slate-200 rounded-[0.45vw] p-[0.55vw] space-y-[0.25vw]"
+                                    >
+                                      <div className="flex items-start justify-between gap-[0.4vw]">
+                                        <div className="text-[0.78vw] text-black">
+                                          <span className="font-semibold text-gray-900">Project: </span>
+                                          <span className="font-semibold text-black">{t.projectName || "-"}</span>
+                                        </div>
+                                        <div className="flex items-center gap-[0.3vw] shrink-0">
+                                          {t.startedToday && (
+                                            <span className="px-[0.4vw] py-[0.1vw] text-[0.68vw] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
+                                              Started
+                                            </span>
+                                          )}
+                                          <span className="px-[0.4vw] py-[0.1vw] text-[0.68vw] font-medium bg-slate-200 text-slate-800 rounded">
+                                            {t.status}
                                           </span>
-                                        )}
-                                        <span className="px-[0.4vw] py-[0.1vw] text-[0.68vw] font-medium bg-blue-100 text-blue-800 rounded">
-                                          {t.status}
+                                        </div>
+                                      </div>
+                                      <div className="text-[0.78vw] text-black">
+                                        <span className="font-semibold text-gray-900">Task: </span>
+                                        <span>{t.taskName}</span>
+                                      </div>
+                                      <div className="flex items-center gap-[0.3vw] text-[0.72vw] text-gray-900 font-medium">
+                                        <Calendar className="w-[0.85vw] h-[0.85vw] text-gray-900" />
+                                        <span className="font-semibold">Date:</span>
+                                        <span>
+                                          {formatShortDateIST(t.startDate)} - {formatShortDateIST(t.endDate)}
                                         </span>
                                       </div>
                                     </div>
-                                    <div className="flex flex-wrap items-center justify-between gap-[0.4vw] text-[0.72vw] text-gray-500">
-                                      <span>{t.projectName || "-"}</span>
-                                      <span>
-                                        {formatShortDateIST(t.startDate)} - {formatShortDateIST(t.endDate)}
-                                      </span>
-                                    </div>
+                                  ))}
+                                </div>
+                                <div className="col-span-4 bg-slate-50 border border-slate-200 rounded-[0.45vw] p-[0.55vw] space-y-[0.2vw]">
+                                  <div className="text-[0.72vw] font-semibold text-gray-900">
+                                    Availability
                                   </div>
-                                ))}
+                                  {(() => {
+                                    const freeText = getFreeDateSummary(
+                                      empTasks,
+                                      allocationFromDate,
+                                      allocationToDate,
+                                    );
+                                    return freeText ? (
+                                      <div className="text-[0.74vw] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-[0.35vw] px-[0.4vw] py-[0.2vw]">
+                                        Free: {freeText}
+                                      </div>
+                                    ) : (
+                                      <div className="text-[0.74vw] text-slate-700">
+                                        Fully Allocated
+                                      </div>
+                                    );
+                                  })()}
+                                </div>
                               </div>
                             )}
                           </div>
@@ -935,47 +1057,119 @@ const EmployeeCalendar = () => {
                   </div>
                 </div>
 
-                <div className="border border-red-200 bg-red-50/40 rounded-[0.8vw] p-[0.9vw] space-y-[0.7vw]">
-                  <h4 className="text-[0.9vw] font-semibold text-red-800">
+                <div className="border border-slate-300 bg-slate-50/70 rounded-[0.8vw] p-[0.9vw] space-y-[0.7vw]">
+                  <h4 className="text-[0.9vw] font-semibold text-gray-900">
                     Unallocated (
-                    {activeOnlyEmployees.filter(
-                      (e) => (allocationData[e.employee_id] || []).length === 0,
-                    ).length}
+                    {
+                      activeOnlyEmployees.filter((e) => {
+                        const empTasks = allocationData[e.employee_id] || [];
+                        if (empTasks.length > 0) return false;
+                        const startedList = startedByEmployee[e.employee_id] || [];
+                        const q = allocSearch.trim().toLowerCase();
+                        if (q) {
+                          const matchEmp =
+                            (e.employee_name || "").toLowerCase().includes(q) ||
+                            (e.employee_id || "").toLowerCase().includes(q);
+                          const matchStarted = startedList.some((s) =>
+                            String(s).toLowerCase().includes(q),
+                          );
+                          if (!matchEmp && !matchStarted) return false;
+                        }
+                        if (allocFilter === "started") return startedList.length > 0;
+                        if (allocFilter === "not_started") return startedList.length === 0;
+                        return true;
+                      }).length
+                    }
                     )
                   </h4>
                   <div className="space-y-[0.5vw] max-h-[60vh] overflow-y-auto pr-[0.3vw]">
                     {activeOnlyEmployees
-                      .filter((e) => (allocationData[e.employee_id] || []).length === 0)
+                      .filter((e) => {
+                        const empTasks = allocationData[e.employee_id] || [];
+                        if (empTasks.length > 0) return false;
+                        const startedList = startedByEmployee[e.employee_id] || [];
+                        const q = allocSearch.trim().toLowerCase();
+                        if (q) {
+                          const matchEmp =
+                            (e.employee_name || "").toLowerCase().includes(q) ||
+                            (e.employee_id || "").toLowerCase().includes(q);
+                          const matchStarted = startedList.some((s) =>
+                            String(s).toLowerCase().includes(q),
+                          );
+                          if (!matchEmp && !matchStarted) return false;
+                        }
+                        if (allocFilter === "started") return startedList.length > 0;
+                        if (allocFilter === "not_started") return startedList.length === 0;
+                        return true;
+                      })
                       .map((emp) => {
                         const startedList = startedByEmployee[emp.employee_id] || [];
                         const overdueList = overdueByEmployee[emp.employee_id] || [];
                         return (
                           <div
                             key={emp.employee_id}
-                            className="bg-white border border-red-200 rounded-[0.6vw] px-[0.8vw] py-[0.55vw] space-y-[0.25vw]"
+                            className="bg-white border border-slate-300 rounded-[0.6vw] px-[0.8vw] py-[0.55vw] space-y-[0.25vw] shadow-sm"
                           >
                             <div className="flex items-center justify-between">
                               <span className="text-[0.85vw] font-medium text-gray-900">
                                 {emp.employee_name}
                               </span>
                               <div className="flex items-center gap-[0.4vw]">
+                                {(() => {
+                                  const freeText = getFreeDateSummary(
+                                    [],
+                                    allocationFromDate,
+                                    allocationToDate,
+                                  );
+                                  return freeText ? (
+                                    <span className="text-[0.72vw] text-white font-semibold bg-orange-500 px-[0.55vw] py-[0.15vw] rounded-full shadow-sm">
+                                      Free: {freeText}
+                                    </span>
+                                  ) : null;
+                                })()}
                                 {overdueList.length > 0 && (
                                   <button
                                     type="button"
                                     onClick={() => toggleAllocEmp(`overdue_${emp.employee_id}`)}
-                                    className="cursor-pointer px-[0.45vw] py-[0.1vw] text-[0.68vw] font-semibold bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-full"
+                                    className="cursor-pointer focus:outline-none px-[0.45vw] py-[0.1vw] text-[0.68vw] font-semibold bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-full"
                                   >
                                     {overdueList.length} overdue
                                   </button>
                                 )}
-                                <span className="text-[0.75vw] text-gray-500">
+                                <span className="text-[0.75vw] text-gray-900 font-medium">
                                   {emp.employee_id}
                                 </span>
                               </div>
                             </div>
                             {startedList.length > 0 && (
-                              <div className="text-[0.74vw] text-green-700">
-                                Started: {startedList.join(", ")}
+                              <div className="space-y-[0.2vw] pt-[0.15vw]">
+                                {startedList.map((entry, sIdx) => {
+                                  const match = String(entry).match(/^(.*)\s+\(([^)]+)\)$/);
+                                  const taskLabel = match ? match[1] : entry;
+                                  const projLabel = match ? match[2] : "";
+                                  return (
+                                    <div
+                                      key={sIdx}
+                                      className="text-[0.74vw] text-black bg-slate-100/90 border border-slate-300 rounded-[0.4vw] px-[0.5vw] py-[0.25vw]"
+                                    >
+                                      {projLabel && (
+                                        <div className="flex items-center justify-between gap-[0.4vw]">
+                                          <div>
+                                            <span className="font-semibold">Project: </span>
+                                            <span className="font-medium">{projLabel}</span>
+                                          </div>
+                                          <span className="px-[0.4vw] py-[0.1vw] text-[0.68vw] font-semibold bg-green-100 text-green-900 rounded shrink-0">
+                                            Started
+                                          </span>
+                                        </div>
+                                      )}
+                                      <div>
+                                        <span className="font-semibold">Task: </span>
+                                        <span>{taskLabel}</span>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
                               </div>
                             )}
                             {overdueList.length > 0 && collapsedAllocEmp[`overdue_${emp.employee_id}`] && (
