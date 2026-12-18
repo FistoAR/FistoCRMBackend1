@@ -296,6 +296,8 @@ const EmployeeCalendar = () => {
   const [collapsedAllocEmp, setCollapsedAllocEmp] = useState({});
   const [allocSearch, setAllocSearch] = useState("");
   const [allocFilter, setAllocFilter] = useState("all"); // "all" | "started" | "not_started" | "has_free"
+  const [excludedDays, setExcludedDays] = useState([0]); // 0 = Sunday excluded by default
+  const [showExcludeMenu, setShowExcludeMenu] = useState(false);
 
   const toggleAllocEmp = (empId) => {
     setCollapsedAllocEmp((prev) => ({ ...prev, [empId]: !prev[empId] }));
@@ -314,7 +316,7 @@ const EmployeeCalendar = () => {
   };
 
   const getFreeDateSummary = (empTasks, fromIso, toIso) => {
-    if (!fromIso || !toIso || fromIso === toIso) return null;
+    if (!fromIso || !toIso) return null;
     const toIstIso = (dt) => {
       if (!dt) return null;
       const d = new Date(dt);
@@ -325,17 +327,20 @@ const EmployeeCalendar = () => {
     let cur = new Date(fromIso + "T00:00:00Z");
     const end = new Date(toIso + "T00:00:00Z");
     while (cur <= end) {
-      const iso = cur.toISOString().slice(0, 10);
-      const covered = empTasks.some((t) => {
-        const s = toIstIso(t.startDate);
-        const e = toIstIso(t.endDate) || s;
-        return s && iso >= s && iso <= e;
-      });
-      if (!covered) freeDays.push(iso);
+      if (!excludedDays.includes(cur.getUTCDay())) {
+        const iso = cur.toISOString().slice(0, 10);
+        const covered = empTasks.some((t) => {
+          const s = toIstIso(t.startDate);
+          const e = toIstIso(t.endDate) || s;
+          return s && iso >= s && iso <= e;
+        });
+        if (!covered) freeDays.push(iso);
+      }
       cur.setUTCDate(cur.getUTCDate() + 1);
     }
     if (freeDays.length === 0) return null;
     const fmt = (iso) => iso.split("-").reverse().slice(0, 2).join("/");
+    if (freeDays.length === 1) return `${fmt(freeDays[0])} (1d free)`;
     return `${fmt(freeDays[0])} - ${fmt(freeDays[freeDays.length - 1])} (${freeDays.length}d free)`;
   };
 
@@ -856,6 +861,46 @@ const EmployeeCalendar = () => {
                   <option value="not_started">Not Started Only</option>
                   <option value="has_free">Has Free Days</option>
                 </select>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setShowExcludeMenu((p) => !p)}
+                    className="cursor-pointer border border-gray-300 rounded-[0.5vw] px-[0.6vw] py-[0.3vw] text-[0.8vw] bg-white hover:bg-gray-50"
+                  >
+                    Exclude Days ({excludedDays.length})
+                  </button>
+                  {showExcludeMenu && (
+                    <div className="absolute right-0 mt-1 w-44 bg-white border border-gray-200 rounded-lg shadow-lg p-2 z-50 space-y-1">
+                      {[
+                        { idx: 0, label: "Sunday" },
+                        { idx: 1, label: "Monday" },
+                        { idx: 2, label: "Tuesday" },
+                        { idx: 3, label: "Wednesday" },
+                        { idx: 4, label: "Thursday" },
+                        { idx: 5, label: "Friday" },
+                        { idx: 6, label: "Saturday" },
+                      ].map((d) => (
+                        <label
+                          key={d.idx}
+                          className="flex items-center gap-2 text-xs text-gray-800 cursor-pointer px-1 py-0.5 hover:bg-gray-50 rounded"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={excludedDays.includes(d.idx)}
+                            onChange={() =>
+                              setExcludedDays((prev) =>
+                                prev.includes(d.idx)
+                                  ? prev.filter((x) => x !== d.idx)
+                                  : [...prev, d.idx],
+                              )
+                            }
+                          />
+                          <span>{d.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 <div className="flex items-center gap-[0.4vw]">
                   <label className="text-[0.8vw] font-medium text-gray-700">From:</label>
                   <input
@@ -1122,7 +1167,7 @@ const EmployeeCalendar = () => {
                                     allocationToDate,
                                   );
                                   return freeText ? (
-                                    <span className="text-[0.72vw] text-white font-semibold bg-orange-500 px-[0.55vw] py-[0.15vw] rounded-full shadow-sm">
+                                    <span className="text-[0.7vw] text-amber-800 font-medium bg-amber-50 border border-amber-200 px-[0.45vw] py-[0.1vw] rounded-full">
                                       Free: {freeText}
                                     </span>
                                   ) : null;
