@@ -820,11 +820,23 @@ router.get("/all-reports", async (req, res) => {
       const dStr = toIstDateStr(pr.permission_date);
       const empId = String(pr.employee_id || "").trim();
       if (!dStr || !empId) continue;
+      const formatAmPm = (t) => {
+        const [hStr, mStr] = String(t || "").slice(0, 5).split(":");
+        const h = parseInt(hStr, 10);
+        if (Number.isNaN(h)) return String(t || "").slice(0, 5);
+        const ampm = h >= 12 ? "PM" : "AM";
+        const h12 = h % 12 || 12;
+        return `${String(h12).padStart(2, "0")}:${mStr || "00"} ${ampm}`;
+      };
+      const mins = Math.round(Number(pr.duration_minutes) || 0);
       const permObj = {
         project_name: "PERMISSION",
-        task_name: `${String(pr.from_time || "").slice(0, 5)} - ${String(pr.to_time || "").slice(0, 5)} (${pr.duration_minutes || 0} mins)`,
+        task_name: `${formatAmPm(pr.from_time)} - ${formatAmPm(pr.to_time)} (${mins} mins)`,
         outcome: pr.reason || "Permission Request",
+        reason: pr.reason || "Permission Request",
         status: pr.status || "Pending",
+        team_head_status: pr.team_head_status || "Pending",
+        management_status: pr.management_status || pr.status || "Pending",
         task_type: "permission",
         percentage: 0,
       };
@@ -839,7 +851,7 @@ router.get("/all-reports", async (req, res) => {
       }
     }
     for (const rep of (typeof filteredProcessedReports !== "undefined" ? filteredProcessedReports : [])) {
-      const dStr = toIstDateStr(rep.date);
+      const dStr = toIstDateStr(rep.report_date || rep.date);
       const empId = String(rep.employee_id || "").trim();
       const matched = permMap.get(`${empId}::${dStr}`);
       if (matched && matched.length > 0) {
@@ -1215,11 +1227,23 @@ router.get("/management-reports", async (req, res) => {
       const dStr = toIstDateStr(pr.permission_date);
       const empId = String(pr.employee_id || "").trim();
       if (!dStr || !empId) continue;
+      const formatAmPm = (t) => {
+        const [hStr, mStr] = String(t || "").slice(0, 5).split(":");
+        const h = parseInt(hStr, 10);
+        if (Number.isNaN(h)) return String(t || "").slice(0, 5);
+        const ampm = h >= 12 ? "PM" : "AM";
+        const h12 = h % 12 || 12;
+        return `${String(h12).padStart(2, "0")}:${mStr || "00"} ${ampm}`;
+      };
+      const mins = Math.round(Number(pr.duration_minutes) || 0);
       const permObj = {
         project_name: "PERMISSION",
-        task_name: `${String(pr.from_time || "").slice(0, 5)} - ${String(pr.to_time || "").slice(0, 5)} (${pr.duration_minutes || 0} mins)`,
+        task_name: `${formatAmPm(pr.from_time)} - ${formatAmPm(pr.to_time)} (${mins} mins)`,
         outcome: pr.reason || "Permission Request",
+        reason: pr.reason || "Permission Request",
         status: pr.status || "Pending",
+        team_head_status: pr.team_head_status || "Pending",
+        management_status: pr.management_status || pr.status || "Pending",
         task_type: "permission",
         percentage: 0,
       };
@@ -1234,7 +1258,7 @@ router.get("/management-reports", async (req, res) => {
       }
     }
     for (const rep of (typeof filteredProcessedReports !== "undefined" ? filteredProcessedReports : [])) {
-      const dStr = toIstDateStr(rep.date);
+      const dStr = toIstDateStr(rep.report_date || rep.date);
       const empId = String(rep.employee_id || "").trim();
       const matched = permMap.get(`${empId}::${dStr}`);
       if (matched && matched.length > 0) {
@@ -1483,11 +1507,23 @@ router.get("/reports/:employee_id", async (req, res) => {
       const dStr = toIstDateStr(pr.permission_date);
       const empId = String(pr.employee_id || "").trim();
       if (!dStr || !empId) continue;
+      const formatAmPm = (t) => {
+        const [hStr, mStr] = String(t || "").slice(0, 5).split(":");
+        const h = parseInt(hStr, 10);
+        if (Number.isNaN(h)) return String(t || "").slice(0, 5);
+        const ampm = h >= 12 ? "PM" : "AM";
+        const h12 = h % 12 || 12;
+        return `${String(h12).padStart(2, "0")}:${mStr || "00"} ${ampm}`;
+      };
+      const mins = Math.round(Number(pr.duration_minutes) || 0);
       const permObj = {
         project_name: "PERMISSION",
-        task_name: `${String(pr.from_time || "").slice(0, 5)} - ${String(pr.to_time || "").slice(0, 5)} (${pr.duration_minutes || 0} mins)`,
+        task_name: `${formatAmPm(pr.from_time)} - ${formatAmPm(pr.to_time)} (${mins} mins)`,
         outcome: pr.reason || "Permission Request",
+        reason: pr.reason || "Permission Request",
         status: pr.status || "Pending",
+        team_head_status: pr.team_head_status || "Pending",
+        management_status: pr.management_status || pr.status || "Pending",
         task_type: "permission",
         percentage: 0,
       };
@@ -1502,7 +1538,7 @@ router.get("/reports/:employee_id", async (req, res) => {
       }
     }
     for (const rep of (typeof filteredProcessedReports !== "undefined" ? filteredProcessedReports : [])) {
-      const dStr = toIstDateStr(rep.date);
+      const dStr = toIstDateStr(rep.report_date || rep.date);
       const empId = String(rep.employee_id || "").trim();
       const matched = permMap.get(`${empId}::${dStr}`);
       if (matched && matched.length > 0) {

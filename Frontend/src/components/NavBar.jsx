@@ -89,37 +89,9 @@ export default function NavBar({ type, socketData }) {
     };
   }, []);
 
-  if (openRegister) {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm py-6 px-2">
-        <div className="rounded-xl w-[85%] h-[95%] shadow-xl flex flex-col items-center bg-[#e9effc] relative overflow-hidden">
-          <RegisterPage onclose={handleRegister} />
-        </div>
-      </div>
-    );
-  }
-
-  if (openProfile) {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm py-6 px-2">
-        <div className="rounded-xl w-[40vw] h-[95%] shadow-xl flex flex-col items-center bg-[#e9effc] relative overflow-hidden">
-          <ProfilePage onclose={handleProfile} />
-        </div>
-      </div>
-    );
-  }
-
-  if (openAttendance) {
-    return (
-      <div className="fixed inset-0 z-50">
-        <Attendance onClose={handleAttendance} />
-      </div>
-    );
-  }
-
   return (
     <>
-      <div className={`sticky top-0 py-[0.3vw] z-48 min-h-[6vh] max-h-[6vh]`}>
+      <div className={`sticky top-0 py-[0.3vw] z-40 min-h-[6vh] max-h-[6vh]`}>
         <div className="flex justify-between items-start">
           <div className="text-[1vw] ml-[0.3vw] font-semibold text-gray-700">
             {type}
@@ -202,6 +174,28 @@ export default function NavBar({ type, socketData }) {
           </div>
         </div>
       </div>
+
+      {openRegister && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm py-6 px-2">
+          <div className="rounded-xl w-[85%] h-[95%] shadow-xl flex flex-col items-center bg-[#e9effc] relative overflow-hidden">
+            <RegisterPage onclose={handleRegister} />
+          </div>
+        </div>
+      )}
+
+      {openProfile && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm py-6 px-2">
+          <div className="rounded-xl w-[40vw] h-[95%] shadow-xl flex flex-col items-center bg-[#e9effc] relative overflow-hidden">
+            <ProfilePage onclose={handleProfile} />
+          </div>
+        </div>
+      )}
+
+      {openAttendance && (
+        <div className="fixed inset-0 z-50">
+          <Attendance onClose={handleAttendance} />
+        </div>
+      )}
     </>
   );
 }

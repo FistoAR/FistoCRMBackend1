@@ -66,6 +66,7 @@ class ExportInternReportPDF {
             if (tasks.length > 0) {
               tasks.forEach((task, idx) => {
                 const isLeave = task.task_type === "leave";
+                const isPermission = task.task_type === "permission";
                 const row = [];
 
                 // ONLY put text in the FIRST row of the group to avoid "leaking" text on splits
@@ -75,7 +76,7 @@ class ExportInternReportPDF {
                 row.push(isFirstOfGroup ? formattedDate : "");
                 row.push(isFirstOfGroup ? dayOfWeek : "");
 
-                if (!isLeave) {
+                if (!isLeave && !isPermission) {
                   row.push(
                     { content: isFirstOfGroup ? morningIn : "", styles: { fillColor: (isFirstOfGroup && isLate) ? [255, 255, 220] : null } },
                     isFirstOfGroup ? morningOut : "",
@@ -108,23 +109,28 @@ class ExportInternReportPDF {
                     );
                   }
                 } else {
-                  // Split leave row into 3 parts with metadata for custom drawing
+                  // Split leave/permission row into 3 parts with metadata for custom drawing
                   const isMgmt = reportType === "management";
+                  const rowLabel = isPermission ? "Permission" : "Leave type";
+                  const firstVal = isPermission ? "Late Permission" : (task.task_name || "-");
+                  const reasonVal = isPermission
+                    ? `${task.task_name || ""} — ${task.reason || task.outcome || "-"}`
+                    : (task.reason || task.outcome || "-");
                   row.push(
                     { 
-                      content: `Leave type\n\n${task.task_name}`,
+                      content: `${rowLabel}\n\n${firstVal}`,
                       isLeaveCell: true,
-                      label: "Leave type",
-                      value: task.task_name || "-",
+                      label: rowLabel,
+                      value: firstVal,
                       labelColor: [180, 124, 50],
                       valueColor: [17, 24, 39],
                       styles: { fillColor: [254, 249, 195], minCellHeight: 12, fontSize: 6.5, textColor: [254, 249, 195] } 
                     },
                     { 
-                      content: `Reason\n\n${task.reason || task.outcome || "-"}`,
+                      content: `Reason\n\n${reasonVal}`,
                       isLeaveCell: true,
                       label: "Reason",
-                      value: task.reason || task.outcome || "-",
+                      value: reasonVal,
                       labelColor: [180, 124, 50],
                       valueColor: [60, 60, 60],
                       colSpan: isMgmt ? 5 : 8,

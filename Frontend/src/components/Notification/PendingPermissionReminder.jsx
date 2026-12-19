@@ -48,7 +48,7 @@ const PendingPermissionReminder = () => {
   if (!employeeId || pendingDates.length === 0) return null;
 
   return (
-    <div className="fixed top-[0.85vw] right-[14vw] z-[60]">
+    <div className="fixed top-[0.85vw] right-[14vw] z-40">
       <button
         type="button"
         onClick={() => setOpen((p) => !p)}

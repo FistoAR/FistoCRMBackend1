@@ -1113,7 +1113,7 @@ const InternReports = () => {
                       const tasks = report.tasks || [];
                       const hasTasks = tasks.length > 0;
                       const attendanceTasks = tasks.filter(
-                        (t) => t.task_type !== "leave",
+                        (t) => t.task_type !== "leave" && t.task_type !== "permission",
                       );
                       const leaveTasks = tasks.filter(
                         (t) => t.task_type === "leave",
@@ -1126,7 +1126,7 @@ const InternReports = () => {
 
                       // Helper to find the first attendance task index
                       const firstAttendanceIndex = tasks.findIndex(
-                        (t) => t.task_type !== "leave",
+                        (t) => t.task_type !== "leave" && t.task_type !== "permission",
                       );
 
                       return (
@@ -1136,11 +1136,16 @@ const InternReports = () => {
                           {hasTasks ? (
                             tasks.map((task, taskIndex) => {
                               const isLeave = task.task_type === "leave";
+                              const isPermission = task.task_type === "permission";
 
                               return (
                                 <tr
                                   key={`task_${taskIndex}`}
-                                  className={`border-b ${isLeave ? "bg-yellow-100 text-black" : "hover:bg-gray-50"}`}
+                                  className={`border-b ${
+                                    isLeave || isPermission
+                                      ? "bg-yellow-100 text-black"
+                                      : "hover:bg-gray-50"
+                                  }`}
                                 >
                                   {/* Identity Columns: S.No, Employee, Date */}
                                   {taskIndex === 0 && (
@@ -1167,7 +1172,7 @@ const InternReports = () => {
                                   )}
 
                                   {/* Attendance Time Columns: Only rendered for attendance tasks */}
-                                  {!isLeave ? (
+                                  {!isLeave && !isPermission ? (
                                     <>
                                       {taskIndex === firstAttendanceIndex && (
                                         <>
@@ -1312,6 +1317,64 @@ const InternReports = () => {
                                         </td>
                                       )}
                                     </>
+                                  ) : isPermission ? (
+                                    /* Permission Column: Spans across all time and task columns */
+                                    <td
+                                      colSpan={
+                                        reportType === "management" ? 7 : 10
+                                      }
+                                      className="px-[1vw] py-[0.6vw] border border-gray-300 bg-yellow-50/30"
+                                    >
+                                      <div className="flex items-center justify-between w-full">
+                                        <div className="flex items-center gap-[1.5vw]">
+                                          <div className="flex flex-col">
+                                            <span className="text-[0.85vw] font-medium text-[#b47c32] leading-none mb-[0.1vw]">
+                                              Permission
+                                            </span>
+                                            <span className="text-gray-900 text-[0.9vw] whitespace-nowrap">
+                                              Late Permission
+                                            </span>
+                                          </div>
+
+                                          <div className="h-[1.5vw] w-[1px] bg-yellow-200"></div>
+
+                                          <div className="flex flex-col">
+                                            <span className="text-[0.85vw] font-medium text-[#b47c32] leading-none mb-[0.1vw]">
+                                              Reason
+                                            </span>
+                                            <span className="text-gray-700 text-[0.85vw] font-medium">
+                                              <span className="text-gray-900 font-semibold">{task.task_name}</span>
+                                              {" — "}
+                                              <span className="italic">{task.reason || task.outcome || "No reason provided"}</span>
+                                            </span>
+                                          </div>
+                                        </div>
+
+                                        {/* Split Status Display */}
+                                        <div className="flex items-center gap-[0.8vw] bg-white px-[0.6vw] py-[0.3vw] rounded border border-yellow-100 shadow-sm">
+                                          <div className="flex items-center gap-[0.4vw] border-r border-gray-100 pr-[0.8vw]">
+                                            <span className="text-[0.65vw] text-gray-400 font-medium">Project head:</span>
+                                            <span className={`px-[0.5vw] py-[0.05vw] rounded-full text-[0.7vw] font-bold ${
+                                              (task.team_head_status || "").toLowerCase() === "approved"
+                                                ? "text-green-600 bg-green-50"
+                                                : "text-orange-600 bg-orange-50"
+                                            }`}>
+                                              {task.team_head_status || "Pending"}
+                                            </span>
+                                          </div>
+                                          <div className="flex items-center gap-[0.4vw]">
+                                            <span className="text-[0.65vw] text-gray-400 font-medium">Management:</span>
+                                            <span className={`px-[0.5vw] py-[0.05vw] rounded-full text-[0.7vw] font-bold ${
+                                              (task.management_status || "").toLowerCase() === "approved"
+                                                ? "text-green-600 bg-green-50"
+                                                : "text-orange-600 bg-orange-50"
+                                            }`}>
+                                              {task.management_status || "Pending"}
+                                            </span>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </td>
                                   ) : (
                                     /* Leave Column: Spans across all time and task columns */
                                     <td
