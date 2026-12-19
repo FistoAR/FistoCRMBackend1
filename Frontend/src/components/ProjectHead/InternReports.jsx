@@ -307,6 +307,7 @@ const InternReports = () => {
       if (selectedEmployee !== "all") params.append("employee_id", selectedEmployee);
       if (startDate) params.append("start_date", startDate);
       if (endDate) params.append("end_date", endDate);
+      else if (startDate) params.append("end_date", startDate);
       if (searchTerm) params.append("search", searchTerm);
 
       let url = "";
@@ -546,6 +547,7 @@ const InternReports = () => {
       if (selectedEmployee !== "all") params.append("employee_id", selectedEmployee);
       if (startDate) params.append("start_date", startDate);
       if (endDate) params.append("end_date", endDate);
+      else if (startDate) params.append("end_date", startDate);
       if (searchTerm) params.append("search", searchTerm);
 
       let url = "";
@@ -611,6 +613,7 @@ const InternReports = () => {
       if (selectedEmployee !== "all") params.append("employee_id", selectedEmployee);
       if (startDate) params.append("start_date", startDate);
       if (endDate) params.append("end_date", endDate);
+      else if (startDate) params.append("end_date", startDate);
 
       let url = "";
       if (reportType === "management") {
@@ -665,6 +668,7 @@ const InternReports = () => {
       if (selectedEmployee !== "all") params.append("employee_id", selectedEmployee);
       if (startDate) params.append("start_date", startDate);
       if (endDate) params.append("end_date", endDate);
+      else if (startDate) params.append("end_date", startDate);
 
       let url = "";
       if (reportType === "management") {
@@ -1260,7 +1264,12 @@ const InternReports = () => {
                                           <td
                                             rowSpan={timesRowSpan}
                                             className={`px-[0.5vw] py-[0.5vw] text-[0.75vw] border border-gray-300 text-center align-middle ${
-                                              String(report.morning_in || "") >= `${String(attendanceRules.grace_until || "09:43").slice(0, 5)}:00`
+                                              String(report.morning_in || "") >= `${String(attendanceRules.grace_until || "09:43").slice(0, 5)}:00` &&
+                                              !(
+                                                report.morning_out &&
+                                                String(report.morning_in || "") ===
+                                                  String(report.morning_out || "")
+                                              )
                                                 ? "bg-amber-50 text-amber-900 font-semibold"
                                                 : "text-gray-900"
                                             }`}
