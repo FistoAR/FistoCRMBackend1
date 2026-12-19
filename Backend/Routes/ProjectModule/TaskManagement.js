@@ -1481,7 +1481,7 @@ router.get("/today-summary", async (req, res) => {
       },
       percentage: { $lt: 100 },
     })
-      .select("taskName projectId employee activities status startDate endDate percentage assigned_by assignedBy createdBy")
+      .select("taskName projectId employeeID employee activities status startDate endDate percentage")
       .lean();
 
     const isActiveToday = (s, e) => {
@@ -1517,11 +1517,48 @@ router.get("/today-summary", async (req, res) => {
 
     const dayTaskIds = [...new Set(dayReports.map((d) => String(d.taskId)).filter(Boolean))];
     const dayProjIds = [...new Set(dayReports.map((d) => String(d.projectId)).filter(Boolean))];
-    const [dayTasks, dayProjs] = await Promise.all([
-      dayTaskIds.length ? Tasks.find({ _id: { $in: dayTaskIds } }).select("taskName assigned_by assignedBy createdBy").lean() : [],
-      dayProjIds.length ? Project_Details.find({ _id: { $in: dayProjIds } }).select("projectName").lean() : [],
+    const [dayTasks, dayProjs, empRows] = await Promise.all([
+      dayTaskIds.length ? Tasks.find({ _id: { $in: dayTaskIds } }).select("taskName projectId employeeID").lean() : [],
+      dayProjIds.length ? Project_Details.find({ _id: { $in: dayProjIds } }).select("projectName employeeID").lean() : [],
+      queryWithRetry("SELECT employee_id, intern_id, employee_name FROM employees_details").catch(() => []),
     ]);
-    const dayTaskMap = new Map(dayTasks.map((t) => [String(t._id), { taskName: t.taskName || "Task", assignedBy: t.assigned_by?.name || t.assignedBy?.name || t.assignedBy?.employeeName || t.assignedByName || t.assignedBy || t.createdBy || "" }]));
+
+    const empNameMap = new Map();
+    for (const emp of empRows || []) {
+      const name = String(emp.employee_name || "").trim();
+      if (!name) continue;
+      if (emp.employee_id) empNameMap.set(String(emp.employee_id).trim(), name);
+      if (emp.intern_id) empNameMap.set(String(emp.intern_id).trim(), name);
+    }
+
+    const resolveEmpName = (val) => {
+      if (!val) return "";
+      if (typeof val === "object") {
+        const objName = val.name || val.employeeName || val.employee_name || "";
+        if (objName) return empNameMap.get(String(objName).trim()) || String(objName).trim();
+        const objId = val.employee_id || val.employeeID || val.id || "";
+        if (objId) return empNameMap.get(String(objId).trim()) || String(objId).trim();
+        return "";
+      }
+      const str = String(val).trim();
+      return empNameMap.get(str) || str;
+    };
+
+    const dayProjEmpMap = new Map(dayProjs.map((p) => [String(p._id), p.employeeID || ""]));
+    const dayTaskMap = new Map(
+      dayTasks.map((t) => [
+        String(t._id),
+        {
+          taskName: t.taskName || "Task",
+          assignedBy: resolveEmpName(
+            t.employeeID ||
+              dayProjEmpMap.get(String(t.projectId)) ||
+              projEmpMap.get(String(t.projectId)) ||
+              "",
+          ),
+        },
+      ]),
+    );
     const dayProjMap = new Map(dayProjs.map((p) => [String(p._id), p.projectName || ""]));
 
     const startedByEmployee = {};
@@ -1566,7 +1603,7 @@ router.get("/today-summary", async (req, res) => {
           startDate: t.startDate || null,
           endDate: t.endDate || null,
           startedToday: startedSet.has(`${String(t.employee)}::${String(t._id)}`),
-          assignedBy: t.assigned_by?.name || t.assignedBy?.name || t.assignedBy?.employeeName || t.assignedByName || t.assignedBy || t.createdBy || projEmpMap.get(String(t.projectId)) || "",
+          assignedBy: resolveEmpName(t.employeeID || projEmpMap.get(String(t.projectId)) || ""),
         });
       } else if (t.employee && isOverdue(t.endDate, t.status)) {
         addOverdue(String(t.employee), {
@@ -1585,7 +1622,7 @@ router.get("/today-summary", async (req, res) => {
               startDate: act.startDate || t.startDate || null,
               endDate: act.endDate || t.endDate || null,
               startedToday: startedSet.has(`${String(act.employee)}::${String(t._id)}`),
-              assignedBy: act.assigned_by?.name || act.assignedBy?.name || act.assignedBy?.employeeName || act.assignedByName || act.assignedBy || t.assigned_by?.name || t.assignedBy?.name || t.assignedBy?.employeeName || t.assignedByName || t.assignedBy || t.createdBy || projEmpMap.get(String(t.projectId)) || "",
+              assignedBy: resolveEmpName(t.employeeID || projEmpMap.get(String(t.projectId)) || ""),
             });
           } else if (act.employee && isOverdue(act.endDate || t.endDate, act.status || t.status)) {
             addOverdue(String(act.employee), {

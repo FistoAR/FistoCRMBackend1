@@ -899,6 +899,37 @@ router.post("/manual", async (req, res) => {
   }
 });
 
+// GET /api/attendance/pending-permissions-summary
+// Returns count of late dates (morning_in >= 09:43:00) without a matching permission_requests row per employee
+router.get("/pending-permissions-summary", async (req, res) => {
+  let connection;
+  try {
+    connection = await getConnectionWithRetry();
+    const [rows] = await connection.promise().query(
+      `SELECT
+         a.employee_id,
+         MAX(a.employee_name) AS employee_name,
+         LEAST(COUNT(*), 30) AS pending_count
+       FROM attendance a
+       WHERE a.morning_in IS NOT NULL
+         AND a.morning_in >= '09:43:00'
+         AND NOT EXISTS (
+           SELECT 1 FROM permission_requests p
+           WHERE p.employee_id = a.employee_id
+             AND DATE(p.permission_date) = DATE(a.login_date)
+         )
+       GROUP BY a.employee_id
+       ORDER BY pending_count DESC, employee_name ASC`,
+    );
+    return res.json({ success: true, data: rows || [] });
+  } catch (error) {
+    console.error("GET pending-permissions-summary error:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  } finally {
+    if (connection) connection.release();
+  }
+});
+
 // GET /api/attendance/pending-permissions/:employeeId
 // Returns late dates (morning_in >= 09:43:00) without a matching permission_requests row
 router.get("/pending-permissions/:employeeId", async (req, res) => {

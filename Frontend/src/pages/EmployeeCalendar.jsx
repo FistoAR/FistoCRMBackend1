@@ -340,8 +340,8 @@ const EmployeeCalendar = () => {
     }
     if (freeDays.length === 0) return null;
     const fmt = (iso) => iso.split("-").reverse().slice(0, 2).join("/");
-    if (freeDays.length === 1) return `${fmt(freeDays[0])} (1d free)`;
-    return `${fmt(freeDays[0])} - ${fmt(freeDays[freeDays.length - 1])} (${freeDays.length}d free)`;
+    if (freeDays.length === 1) return `${fmt(freeDays[0])} (1d)`;
+    return `${fmt(freeDays[0])} - ${fmt(freeDays[freeDays.length - 1])} (${freeDays.length}d)`;
   };
 
   const fetchAllocationForRange = async (fromD, toD) => {
@@ -1009,6 +1009,18 @@ const EmployeeCalendar = () => {
                       })
                       .map((emp) => {
                         const empTasks = allocationData[emp.employee_id] || [];
+                        const empStarted = startedByEmployee[emp.employee_id] || [];
+                        const extraStarted = empStarted.filter((entry) => {
+                          const rawLabel = typeof entry === "string" ? entry : entry.label;
+                          const match = String(rawLabel).match(/^(.*)\s+\(([^)]+)\)$/);
+                          const sTask = (match ? match[1] : rawLabel).trim().toLowerCase();
+                          return !empTasks.some(
+                            (t) =>
+                              String(t.taskName || "").trim().toLowerCase() === sTask ||
+                              String(t.taskName || "").trim().toLowerCase().startsWith(`${sTask} —`),
+                          );
+                        });
+                        const totalTaskCount = empTasks.length + extraStarted.length;
                         const isCollapsed = !!collapsedAllocEmp[emp.employee_id];
                         return (
                           <div
@@ -1031,21 +1043,21 @@ const EmployeeCalendar = () => {
                                 </span>
                               </div>
                               <span className="text-[0.75vw] text-slate-700 font-medium bg-slate-100 border border-slate-200 px-[0.5vw] py-[0.15vw] rounded-full">
-                                {empTasks.length} task{empTasks.length > 1 ? "s" : ""}
+                                {totalTaskCount} task{totalTaskCount > 1 ? "s" : ""}
                               </span>
                             </button>
 
                             {!isCollapsed && (
-                              <div className="px-[0.8vw] pb-[0.7vw] pt-[0.5vw] border-t border-slate-200 grid grid-cols-12 gap-[0.6vw] items-start">
-                                <div className="col-span-8 space-y-[0.5vw]">
+                              <div className="px-[0.8vw] pb-[0.7vw] pt-[0.5vw] border-t border-slate-200 grid grid-cols-12 gap-[0.6vw] items-stretch">
+                                <div className="col-span-8 divide-y divide-slate-300">
                                   {empTasks.map((t, i) => (
                                     <div
                                       key={i}
-                                      className="bg-slate-50 border border-slate-200 rounded-[0.45vw] p-[0.55vw] space-y-[0.25vw]"
+                                      className="py-[0.6vw] first:pt-0 last:pb-0 space-y-[0.45vw]"
                                     >
                                       <div className="flex items-start justify-between gap-[0.4vw]">
                                         <div className="text-[0.78vw] text-black">
-                                          <span className="font-semibold text-gray-900">Project: </span>
+                                          <span className="font-semibold text-[#5C3A21]">Project: </span>
                                           <span className="font-semibold text-black">{t.projectName || "-"}</span>
                                         </div>
                                         <div className="flex items-center gap-[0.3vw] shrink-0">
@@ -1060,24 +1072,62 @@ const EmployeeCalendar = () => {
                                         </div>
                                       </div>
                                       <div className="text-[0.78vw] text-black">
-                                        <span className="font-semibold text-gray-900">Task: </span>
-                                        <span>{t.taskName}</span>
+                                        <span className="font-semibold text-[#5C3A21]">Task: </span>
+                                        <span className="text-black">{t.taskName}</span>
                                       </div>
-                                      <div className="flex items-center gap-[0.3vw] text-[0.72vw] text-gray-900 font-medium">
-                                        <Calendar className="w-[0.85vw] h-[0.85vw] text-gray-900" />
-                                        <span className="font-semibold">Date:</span>
-                                        <span>
+                                      <div className="flex items-center gap-[0.3vw] text-[0.72vw] font-medium">
+                                        <Calendar className="w-[0.85vw] h-[0.85vw] text-[#5C3A21]" />
+                                        <span className="font-semibold text-[#5C3A21]">Date:</span>
+                                        <span className="text-black">
                                           {formatShortDateIST(t.startDate)} - {formatShortDateIST(t.endDate)}
                                         </span>
                                       </div>
-                                      <div className="text-[0.72vw] text-gray-700">
-                                        <span className="font-semibold text-gray-900">Assigned By: </span>
-                                        <span>{t.assignedByName || t.assignedBy || t.assigned_by || "-"}</span>
+                                      <div className="text-[0.72vw]">
+                                        <span className="font-semibold text-[#5C3A21]">Assigned By: </span>
+                                        <span className="text-black">{t.assignedByName || t.assignedBy || t.assigned_by || "-"}</span>
                                       </div>
                                     </div>
                                   ))}
+                                  {extraStarted.map((entry, sIdx) => {
+                                    const rawLabel = typeof entry === "string" ? entry : entry.label;
+                                    const entryAssignedBy = typeof entry === "string" ? "" : entry.assignedBy;
+                                    const match = String(rawLabel).match(/^(.*)\s+\(([^)]+)\)$/);
+                                    const taskLabel = match ? match[1] : rawLabel;
+                                    const projLabel = match ? match[2] : "";
+                                    return (
+                                      <div
+                                        key={`started-${sIdx}`}
+                                        className="py-[0.6vw] first:pt-0 last:pb-0 space-y-[0.45vw]"
+                                      >
+                                        <div className="flex items-start justify-between gap-[0.4vw]">
+                                          <div className="text-[0.78vw] text-black">
+                                            <span className="font-semibold text-[#5C3A21]">Project: </span>
+                                            <span className="font-semibold text-black">{projLabel || "-"}</span>
+                                          </div>
+                                          <span className="px-[0.4vw] py-[0.1vw] text-[0.68vw] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded shrink-0">
+                                            Started
+                                          </span>
+                                        </div>
+                                        <div className="text-[0.78vw] text-black">
+                                          <span className="font-semibold text-[#5C3A21]">Task: </span>
+                                          <span className="text-black">{taskLabel}</span>
+                                        </div>
+                                        <div className="flex items-center gap-[0.3vw] text-[0.72vw] font-medium">
+                                          <Calendar className="w-[0.85vw] h-[0.85vw] text-[#5C3A21]" />
+                                          <span className="font-semibold text-[#5C3A21]">Date:</span>
+                                          <span className="text-black">
+                                            {formatShortDateIST(allocationFromDate)} - {formatShortDateIST(allocationToDate)}
+                                          </span>
+                                        </div>
+                                        <div className="text-[0.72vw]">
+                                          <span className="font-semibold text-[#5C3A21]">Assigned By: </span>
+                                          <span className="text-black">{entryAssignedBy || "-"}</span>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
                                 </div>
-                                <div className="col-span-4 bg-slate-50 border border-slate-200 rounded-[0.45vw] p-[0.55vw] space-y-[0.2vw]">
+                                <div className="col-span-4 border-l-2 border-slate-300 pl-[0.7vw] space-y-[0.2vw]">
                                   <div className="text-[0.72vw] font-semibold text-gray-900">
                                     Availability
                                   </div>
@@ -1089,7 +1139,7 @@ const EmployeeCalendar = () => {
                                     );
                                     return freeText ? (
                                       <div className="text-[0.74vw] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-[0.35vw] px-[0.4vw] py-[0.2vw]">
-                                        Free: {freeText}
+                                        No task for {freeText}
                                       </div>
                                     ) : (
                                       <div className="text-[0.74vw] text-slate-700">
@@ -1182,8 +1232,8 @@ const EmployeeCalendar = () => {
                               </div>
                             </button>
                             {!isCollapsed && (
-                              <div className="px-[0.8vw] pb-[0.7vw] pt-[0.5vw] border-t border-slate-200 grid grid-cols-12 gap-[0.6vw] items-start">
-                                <div className="col-span-8 space-y-[0.5vw]">
+                              <div className="px-[0.8vw] pb-[0.7vw] pt-[0.5vw] border-t border-slate-200 grid grid-cols-12 gap-[0.6vw] items-stretch">
+                                <div className="col-span-8 divide-y divide-slate-300">
                                   {startedList.length > 0 ? (
                                     startedList.map((entry, sIdx) => {
                                       const rawLabel = typeof entry === "string" ? entry : entry.label;
@@ -1194,11 +1244,11 @@ const EmployeeCalendar = () => {
                                       return (
                                         <div
                                           key={sIdx}
-                                          className="bg-slate-50 border border-slate-200 rounded-[0.45vw] p-[0.55vw] space-y-[0.25vw]"
+                                          className="py-[0.6vw] first:pt-0 last:pb-0 space-y-[0.45vw]"
                                         >
                                           <div className="flex items-start justify-between gap-[0.4vw]">
                                             <div className="text-[0.78vw] text-black">
-                                              <span className="font-semibold text-gray-900">Project: </span>
+                                              <span className="font-semibold text-[#5C3A21]">Project: </span>
                                               <span className="font-semibold text-black">{projLabel || "-"}</span>
                                             </div>
                                             <span className="px-[0.4vw] py-[0.1vw] text-[0.68vw] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded shrink-0">
@@ -1206,30 +1256,30 @@ const EmployeeCalendar = () => {
                                             </span>
                                           </div>
                                           <div className="text-[0.78vw] text-black">
-                                            <span className="font-semibold text-gray-900">Task: </span>
-                                            <span>{taskLabel}</span>
+                                            <span className="font-semibold text-[#5C3A21]">Task: </span>
+                                            <span className="text-black">{taskLabel}</span>
                                           </div>
-                                          <div className="flex items-center gap-[0.3vw] text-[0.72vw] text-gray-900 font-medium">
-                                            <Calendar className="w-[0.85vw] h-[0.85vw] text-gray-900" />
-                                            <span className="font-semibold">Date:</span>
-                                            <span>
+                                          <div className="flex items-center gap-[0.3vw] text-[0.72vw] font-medium">
+                                            <Calendar className="w-[0.85vw] h-[0.85vw] text-[#5C3A21]" />
+                                            <span className="font-semibold text-[#5C3A21]">Date:</span>
+                                            <span className="text-black">
                                               {formatShortDateIST(allocationFromDate)} - {formatShortDateIST(allocationToDate)}
                                             </span>
                                           </div>
-                                          <div className="text-[0.72vw] text-gray-700">
-                                            <span className="font-semibold text-gray-900">Assigned By: </span>
-                                            <span>{entryAssignedBy || "-"}</span>
+                                          <div className="text-[0.72vw]">
+                                            <span className="font-semibold text-[#5C3A21]">Assigned By: </span>
+                                            <span className="text-black">{entryAssignedBy || "-"}</span>
                                           </div>
                                         </div>
                                       );
                                     })
                                   ) : (
-                                    <div className="bg-slate-50 border border-slate-200 rounded-[0.45vw] p-[0.55vw] text-[0.75vw] text-slate-500">
+                                    <div className="py-[0.2vw] text-[0.75vw] text-slate-500">
                                       No tasks assigned
                                     </div>
                                   )}
                                 </div>
-                                <div className="col-span-4 bg-slate-50 border border-slate-200 rounded-[0.45vw] p-[0.55vw] space-y-[0.2vw]">
+                                <div className="col-span-4 border-l-2 border-slate-300 pl-[0.7vw] space-y-[0.2vw]">
                                   <div className="text-[0.72vw] font-semibold text-gray-900">
                                     Availability
                                   </div>
