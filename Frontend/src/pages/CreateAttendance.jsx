@@ -1,9 +1,16 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
+import { ChevronDown, Search, X } from "lucide-react";
 import { useConfirm } from "../components/ConfirmContext";
 import { useNotification } from "../components/NotificationContext";
 
+const isEmployeeActive = (emp) =>
+  String(emp?.working_status || "").trim().toLowerCase() === "active";
+
 const CreateAttendance = () => {
   const [employees, setEmployees] = useState([]);
+  const [empDropdownOpen, setEmpDropdownOpen] = useState(false);
+  const [empSearch, setEmpSearch] = useState("");
+  const empDropdownRef = useRef(null);
   const [formData, setFormData] = useState({
     employee_id: "",
     employee_name: "",
@@ -22,6 +29,43 @@ const CreateAttendance = () => {
   useEffect(() => {
     fetchEmployees();
   }, []);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (empDropdownRef.current && !empDropdownRef.current.contains(e.target)) {
+        setEmpDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const { activeEmployees, otherEmployees } = useMemo(() => {
+    const q = empSearch.trim().toLowerCase();
+    const matches = (emp) => {
+      if (!q) return true;
+      const name = String(emp.employee_name || emp.name || "").toLowerCase();
+      const id = String(emp.employee_id || emp.id || "").toLowerCase();
+      return name.includes(q) || id.includes(q);
+    };
+    const byName = (a, b) =>
+      String(a.employee_name || a.name || "").localeCompare(
+        String(b.employee_name || b.name || ""),
+      );
+    const active = employees.filter((e) => isEmployeeActive(e) && matches(e)).sort(byName);
+    const other = employees.filter((e) => !isEmployeeActive(e) && matches(e)).sort(byName);
+    return { activeEmployees: active, otherEmployees: other };
+  }, [employees, empSearch]);
+
+  const selectEmployee = (emp) => {
+    setFormData((prev) => ({
+      ...prev,
+      employee_id: emp.employee_id || emp.id,
+      employee_name: emp.employee_name || emp.name,
+    }));
+    setEmpDropdownOpen(false);
+    setEmpSearch("");
+  };
 
   useEffect(() => {
     if (!formData.employee_id || !formData.login_date) return;
@@ -143,22 +187,104 @@ const CreateAttendance = () => {
       <form onSubmit={handleSubmit} className="space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           
-          <div className="flex flex-col">
+          <div className="flex flex-col relative" ref={empDropdownRef}>
             <label className="text-sm font-medium text-gray-700 mb-1">Employee <span className="text-red-500">*</span></label>
-            <select
-              name="employee_id"
-              value={formData.employee_id}
-              onChange={handleChange}
-              required
-              className="px-4 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 outline-none"
+            <button
+              type="button"
+              onClick={() => setEmpDropdownOpen((prev) => !prev)}
+              className="w-full px-4 py-2 border border-gray-300 rounded-md bg-white text-left flex items-center justify-between focus:ring-blue-500 focus:border-blue-500 outline-none cursor-pointer"
             >
-              <option value="">Select Employee</option>
-              {employees.map((emp) => (
-                <option key={emp.employee_id || emp.id} value={emp.employee_id || emp.id}>
-                  {emp.employee_name || emp.name} ({emp.employee_id || emp.id})
-                </option>
-              ))}
-            </select>
+              <span className={formData.employee_id ? "text-gray-900 truncate" : "text-gray-400"}>
+                {formData.employee_id
+                  ? `${formData.employee_name} (${formData.employee_id})`
+                  : "Select Employee"}
+              </span>
+              <ChevronDown className={`w-4 h-4 text-gray-500 transition-transform ${empDropdownOpen ? "rotate-180" : ""}`} />
+            </button>
+
+            {empDropdownOpen && (
+              <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-50 overflow-hidden">
+                <div className="p-2 border-b border-gray-100 flex items-center gap-2">
+                  <Search className="w-4 h-4 text-gray-400 shrink-0" />
+                  <input
+                    type="text"
+                    autoFocus
+                    value={empSearch}
+                    onChange={(e) => setEmpSearch(e.target.value)}
+                    placeholder="Search employee name or ID..."
+                    className="w-full text-sm outline-none text-gray-800"
+                  />
+                  {empSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setEmpSearch("")}
+                      className="text-gray-400 hover:text-gray-600 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+                <div className="max-h-60 overflow-y-auto">
+                  {activeEmployees.length > 0 && (
+                    <div>
+                      <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-700 bg-emerald-50 sticky top-0">
+                        Active ({activeEmployees.length})
+                      </div>
+                      {activeEmployees.map((emp) => {
+                        const id = emp.employee_id || emp.id;
+                        const name = emp.employee_name || emp.name;
+                        const isSelected = formData.employee_id === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => selectEmployee(emp)}
+                            className={`w-full text-left px-3 py-2 text-sm flex items-center justify-between hover:bg-blue-50 cursor-pointer ${
+                              isSelected ? "bg-blue-50 text-blue-700 font-medium" : "text-gray-800"
+                            }`}
+                          >
+                            <span className="truncate">{name}</span>
+                            <span className="text-xs text-gray-500 ml-2 shrink-0">{id}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {otherEmployees.length > 0 && (
+                    <div>
+                      <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-600 bg-gray-100 sticky top-0">
+                        Others ({otherEmployees.length})
+                      </div>
+                      {otherEmployees.map((emp) => {
+                        const id = emp.employee_id || emp.id;
+                        const name = emp.employee_name || emp.name;
+                        const isSelected = formData.employee_id === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => selectEmployee(emp)}
+                            className={`w-full text-left px-3 py-2 text-sm flex items-center justify-between hover:bg-blue-50 cursor-pointer ${
+                              isSelected ? "bg-blue-50 text-blue-700 font-medium" : "text-gray-600"
+                            }`}
+                          >
+                            <span className="truncate">{name}</span>
+                            <span className="text-xs text-gray-400 ml-2 shrink-0">{id}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {activeEmployees.length === 0 && otherEmployees.length === 0 && (
+                    <div className="px-3 py-4 text-sm text-center text-gray-500">
+                      No employees found
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col">

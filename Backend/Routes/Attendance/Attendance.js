@@ -914,6 +914,8 @@ router.get("/pending-permissions-summary", async (req, res) => {
        INNER JOIN employees_details e ON e.employee_id = a.employee_id
        WHERE a.morning_in IS NOT NULL
          AND a.morning_in >= '09:43:00'
+         AND DATE(a.login_date) >= '2026-02-01'
+         AND DATE(a.login_date) <= CURDATE()
          AND LOWER(TRIM(COALESCE(e.working_status, ''))) = 'active'
          AND LOWER(TRIM(COALESCE(e.designation, ''))) NOT LIKE '%admin%'
          AND LOWER(TRIM(COALESCE(e.designation, ''))) NOT LIKE '%sbu%'
@@ -977,6 +979,8 @@ router.get("/pending-permissions/:employeeId", async (req, res) => {
        WHERE a.employee_id = ?
          AND a.morning_in IS NOT NULL
          AND a.morning_in >= '09:43:00'
+         AND DATE(a.login_date) >= '2026-02-01'
+         AND DATE(a.login_date) <= CURDATE()
          AND NOT EXISTS (
            SELECT 1 FROM permission_requests p
            WHERE p.employee_id = a.employee_id

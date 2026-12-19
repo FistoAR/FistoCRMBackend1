@@ -536,20 +536,35 @@ const NotificationListItem = ({
             <div className="w-[0.5vw] h-[0.5vw] bg-blue-500 rounded-full flex-shrink-0"></div>
           )}
 
-          {/* Go to Request page arrow for Leave & Permission */}
-          {isLeaveOrPermission && onGoToRequest && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onGoToRequest(notification);
-              }}
-              className="p-[0.35vw] rounded-full hover:bg-blue-100 text-blue-600 transition-colors flex-shrink-0 cursor-pointer"
-              title={`Open ${notifType === "permission" ? "Permission" : "Leave"} Requests`}
-            >
-              <ArrowRight className="w-[1.15vw] h-[1.15vw]" />
-            </button>
-          )}
+          {/* Go to Request page arrow for Leave & Permission - Project Head only */}
+          {(() => {
+            if (!isLeaveOrPermission || !onGoToRequest) return null;
+            try {
+              const rawUser = sessionStorage.getItem("user") || localStorage.getItem("user");
+              const parsedUser = rawUser ? JSON.parse(rawUser) : null;
+              const desig = String(
+                parsedUser?.designation || parsedUser?.role || parsedUser?.userRole || "",
+              )
+                .trim()
+                .toLowerCase();
+              if (!desig.includes("project head")) return null;
+            } catch {
+              return null;
+            }
+            return (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onGoToRequest(notification);
+                }}
+                className="p-[0.35vw] rounded-full hover:bg-blue-100 text-blue-600 transition-colors flex-shrink-0 cursor-pointer"
+                title={`Open ${notifType === "permission" ? "Permission" : "Leave"} Requests`}
+              >
+                <ArrowRight className="w-[1.15vw] h-[1.15vw]" />
+              </button>
+            );
+          })()}
 
           {/* Delete button - only show for approved or rejected */}
           {(effectiveStatus === "approved" || effectiveStatus === "rejected") && (
