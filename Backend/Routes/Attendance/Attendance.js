@@ -925,6 +925,13 @@ router.get("/pending-permissions-summary", async (req, res) => {
            WHERE p.employee_id = a.employee_id
              AND DATE(p.permission_date) = DATE(a.login_date)
          )
+         AND NOT EXISTS (
+           SELECT 1 FROM leave_requests l
+           WHERE l.employee_id = a.employee_id
+             AND DATE(a.login_date) BETWEEN DATE(l.from_date) AND COALESCE(DATE(l.to_date), DATE(l.from_date))
+             AND LOWER(TRIM(COALESCE(l.duration_type, ''))) LIKE '%half%'
+             AND LOWER(TRIM(COALESCE(l.status, ''))) NOT IN ('rejected', 'cancelled', 'canceled')
+         )
        GROUP BY a.employee_id
        ORDER BY pending_count DESC, employee_name ASC`,
     );
@@ -985,6 +992,13 @@ router.get("/pending-permissions/:employeeId", async (req, res) => {
            SELECT 1 FROM permission_requests p
            WHERE p.employee_id = a.employee_id
              AND DATE(p.permission_date) = DATE(a.login_date)
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM leave_requests l
+           WHERE l.employee_id = a.employee_id
+             AND DATE(a.login_date) BETWEEN DATE(l.from_date) AND COALESCE(DATE(l.to_date), DATE(l.from_date))
+             AND LOWER(TRIM(COALESCE(l.duration_type, ''))) LIKE '%half%'
+             AND LOWER(TRIM(COALESCE(l.status, ''))) NOT IN ('rejected', 'cancelled', 'canceled')
          )
        ORDER BY a.login_date DESC`,
       [employeeId],

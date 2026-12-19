@@ -461,6 +461,76 @@ router.get("/meeting-requests", async (req, res) => {
   }
 });
 
+// ========== DELETE PENDING LEAVE REQUEST ==========
+router.delete("/leave-requests/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const rows = await queryWithRetry(
+      `SELECT id, status, management_status, team_head_status FROM leave_requests WHERE id = ?`,
+      [id],
+    );
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ success: false, message: "Leave request not found" });
+    }
+    const r = rows[0];
+    const hasDecision = [r.status, r.management_status, r.team_head_status].some((s) =>
+      ["approved", "rejected"].includes(String(s || "").trim().toLowerCase()),
+    );
+    if (hasDecision) {
+      return res.status(400).json({
+        success: false,
+        message: "Cannot delete a request that has already been approved or rejected",
+      });
+    }
+
+    await queryWithRetry(`DELETE FROM leave_requests WHERE id = ?`, [id]);
+    await queryWithRetry(
+      `DELETE FROM user_notifications WHERE notification_id LIKE ?`,
+      [`leave_${id}_%`],
+    ).catch(() => {});
+
+    return res.json({ success: true, message: "Leave request deleted successfully" });
+  } catch (err) {
+    console.error("❌ Delete leave request error:", err);
+    return res.status(500).json({ success: false, message: "Failed to delete leave request" });
+  }
+});
+
+// ========== DELETE PENDING PERMISSION REQUEST ==========
+router.delete("/permission-requests/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const rows = await queryWithRetry(
+      `SELECT id, status FROM permission_requests WHERE id = ?`,
+      [id],
+    );
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ success: false, message: "Permission request not found" });
+    }
+    const r = rows[0];
+    const hasDecision = ["approved", "rejected"].includes(
+      String(r.status || "").trim().toLowerCase(),
+    );
+    if (hasDecision) {
+      return res.status(400).json({
+        success: false,
+        message: "Cannot delete a request that has already been approved or rejected",
+      });
+    }
+
+    await queryWithRetry(`DELETE FROM permission_requests WHERE id = ?`, [id]);
+    await queryWithRetry(
+      `DELETE FROM user_notifications WHERE notification_id LIKE ?`,
+      [`permission_${id}_%`],
+    ).catch(() => {});
+
+    return res.json({ success: true, message: "Permission request deleted successfully" });
+  } catch (err) {
+    console.error("❌ Delete permission request error:", err);
+    return res.status(500).json({ success: false, message: "Failed to delete permission request" });
+  }
+});
+
 // ========== TEST ROUTE ==========
 router.get("/test", (req, res) => {
   res.json({ success: true, message: "Employee Requests route LOADED!" });

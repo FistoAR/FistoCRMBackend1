@@ -8,7 +8,9 @@ import {
   ChevronRight,
   Calendar,
   AlertTriangle,
+  Trash2,
 } from "lucide-react";
+import { useConfirm } from "../ConfirmContext";
 
 import { useNotification } from "../NotificationContext";
 
@@ -16,6 +18,7 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
 const EmployeeRequest = () => {
   const { notify } = useNotification();
+  const confirm = useConfirm();
   const userData = JSON.parse(sessionStorage.getItem("user") || "{}");
   const employeeId = userData.userName || userData.employee_id || userData.employeeId || "";
   const designation = (userData.designation || "").toLowerCase();
@@ -289,7 +292,7 @@ const EmployeeRequest = () => {
           return;
         }
         const result = await response.json();
-        if (result.success) { showToast("Success", "Permission request submitted successfully!"); clearForm(); }
+        if (result.success) { window.dispatchEvent(new Event("pending-permissions-updated")); showToast("Success", "Permission request submitted successfully!"); clearForm(); }
         else showToast("Error", result.error || "Failed to submit permission request");
       }
 
@@ -643,8 +646,8 @@ const EmployeeRequest = () => {
                 <thead className="bg-[#E2EBFF] sticky top-0">
                   <tr>
                     {(isPHorSBU 
-                      ? ["S.NO","Submitted On","Leave Type","From","To","Duration","Reason","By Management","Final Status"]
-                      : ["S.NO","Submitted On","Leave Type","From","To","Duration","Reason","By Project Head","By Management","Final Status"]
+                      ? ["S.NO","Leave Type","From","To","Duration","Reason","By Management","Final Status","Submitted On","Action"]
+                      : ["S.NO","Leave Type","From","To","Duration","Reason","By Project Head","By Management","Final Status","Submitted On","Action"]
                     ).map((h) => (
                       <th key={h} className="px-[0.7vw] py-[0.5vw] text-center text-[0.9vw] font-medium text-gray-800 border border-gray-300">{h}</th>
                     ))}
@@ -654,7 +657,6 @@ const EmployeeRequest = () => {
                   {currentData.map((req, index) => (
                     <tr key={req.id} className="hover:bg-gray-50 transition-colors">
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-900 border border-gray-300 text-center">{(currentPage - 1) * RECORDS_PER_PAGE + index + 1}</td>
-                      <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300 text-center">{formatDateTime(req.created_at)}</td>
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300">{req.leave_type}</td>
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300">{formatDate(req.from_date)}</td>
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300">{formatDate(req.to_date)}</td>
@@ -671,6 +673,21 @@ const EmployeeRequest = () => {
                       <td className="px-[0.7vw] py-[0.56vw] border border-gray-300 text-center">
                         {(() => { const s = getFinalStatus(req); return <span className={`px-[0.8vw] py-[0.3vw] rounded-full text-[0.75vw] font-medium ${s.color}`}>{s.label}</span>; })()}
                       </td>
+                      <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300 text-center">{formatDateTime(req.created_at)}</td>
+                      <td className="px-[0.7vw] py-[0.56vw] border border-gray-300 text-center">
+                        {canDeleteRequest(req) ? (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRequest("leave", req.id)}
+                            className="p-[0.35vw] rounded-full hover:bg-red-100 text-red-600 transition-colors cursor-pointer"
+                            title="Delete pending leave request"
+                          >
+                            <Trash2 className="w-[1vw] h-[1vw]" />
+                          </button>
+                        ) : (
+                          <span className="text-gray-400 text-[0.8vw]">-</span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -681,6 +698,46 @@ const EmployeeRequest = () => {
         {!loadingHistory && leaveHistory.length > 0 && renderPagination(leaveHistory.length)}
       </div>
     );
+  };
+
+  const canDeleteRequest = (req) => {
+    return ![req.status, req.management_status, req.team_head_status].some((s) =>
+      ["approved", "rejected"].includes(String(s || "").trim().toLowerCase()),
+    );
+  };
+
+  const handleDeleteRequest = async (type, id) => {
+    const label = type === "leave" ? "leave request" : "permission request";
+    const ok = await confirm({
+      type: "danger",
+      title: `Delete ${type === "leave" ? "Leave" : "Permission"} Request?`,
+      message: `Are you sure you want to delete this pending ${label}?`,
+      confirmText: "Delete",
+      cancelText: "Cancel",
+    });
+    if (!ok) return;
+
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/employee-requests/${type}-requests/${id}`,
+        { method: "DELETE" },
+      );
+      const result = await response.json();
+      if (response.ok && result.success) {
+        if (type === "leave") {
+          setLeaveHistory((prev) => prev.filter((r) => r.id !== id));
+        } else {
+          setPermissionHistory((prev) => prev.filter((r) => r.id !== id));
+          window.dispatchEvent(new Event("pending-permissions-updated"));
+        }
+        showToast("Success", result.message || `${label} deleted successfully`);
+      } else {
+        showToast("Error", result.message || `Failed to delete ${label}`);
+      }
+    } catch (err) {
+      console.error(`Delete ${type} error:`, err);
+      showToast("Error", `Failed to delete ${label}`);
+    }
   };
 
   const renderPermissionHistory = () => {
@@ -703,7 +760,7 @@ const EmployeeRequest = () => {
               <table className="w-full border-collapse border border-gray-300">
                 <thead className="bg-[#E2EBFF] sticky top-0">
                   <tr>
-                    {["S.NO","Submitted On","Date","From","To","Duration","Reason","Status","Approved By"].map((h) => (
+                    {["S.NO","Date","From","To","Duration","Reason","Status","Approved By","Submitted On","Action"].map((h) => (
                       <th key={h} className="px-[0.7vw] py-[0.5vw] text-center text-[0.9vw] font-medium text-gray-800 border border-gray-300">{h}</th>
                     ))}
                   </tr>
@@ -712,7 +769,6 @@ const EmployeeRequest = () => {
                   {currentData.map((req, index) => (
                     <tr key={req.id} className="hover:bg-gray-50 transition-colors">
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-900 border border-gray-300 text-center">{(currentPage - 1) * RECORDS_PER_PAGE + index + 1}</td>
-                      <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300 text-center">{formatDateTime(req.created_at)}</td>
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300">{formatDate(req.permission_date)}</td>
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300">{req.from_time}</td>
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300">{req.to_time}</td>
@@ -720,6 +776,21 @@ const EmployeeRequest = () => {
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300 max-w-[12vw] truncate" title={req.reason}>{req.reason}</td>
                       <td className="px-[0.7vw] py-[0.56vw] border border-gray-300 text-center">{renderStatusBadge(req.status)}</td>
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-700 border border-gray-300 text-center">{req.approved_by || "-"}</td>
+                      <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300 text-center">{formatDateTime(req.created_at)}</td>
+                      <td className="px-[0.7vw] py-[0.56vw] border border-gray-300 text-center">
+                        {canDeleteRequest(req) ? (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRequest("permission", req.id)}
+                            className="p-[0.35vw] rounded-full hover:bg-red-100 text-red-600 transition-colors cursor-pointer"
+                            title="Delete pending permission request"
+                          >
+                            <Trash2 className="w-[1vw] h-[1vw]" />
+                          </button>
+                        ) : (
+                          <span className="text-gray-400 text-[0.8vw]">-</span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

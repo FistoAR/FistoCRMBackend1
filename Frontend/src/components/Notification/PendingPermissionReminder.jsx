@@ -49,35 +49,42 @@ const PendingPermissionReminder = () => {
   useEffect(() => {
     if (!employeeId) return;
     let cancelled = false;
-    const url = isSummaryViewer
-      ? `${API_BASE}/attendance/pending-permissions-summary`
-      : `${API_BASE}/attendance/pending-permissions/${encodeURIComponent(employeeId)}`;
-    fetch(url)
-      .then((r) => r.json())
-      .then((json) => {
-        if (!cancelled && json.success && Array.isArray(json.data)) {
-          if (isSummaryViewer) {
-            setSummaryRows(json.data);
-          } else {
-            setPendingDates(json.data);
-          }
-        }
-      })
-      .catch(() => {});
 
-    if (isSummaryViewer) {
-      fetch(`${API_BASE}/attendance/pending-permissions-approvals`)
+    const loadPending = () => {
+      const url = isSummaryViewer
+        ? `${API_BASE}/attendance/pending-permissions-summary`
+        : `${API_BASE}/attendance/pending-permissions/${encodeURIComponent(employeeId)}`;
+      fetch(url)
         .then((r) => r.json())
         .then((json) => {
           if (!cancelled && json.success && Array.isArray(json.data)) {
-            setApprovalRows(json.data);
+            if (isSummaryViewer) {
+              setSummaryRows(json.data);
+            } else {
+              setPendingDates(json.data);
+            }
           }
         })
         .catch(() => {});
-    }
+
+      if (isSummaryViewer) {
+        fetch(`${API_BASE}/attendance/pending-permissions-approvals`)
+          .then((r) => r.json())
+          .then((json) => {
+            if (!cancelled && json.success && Array.isArray(json.data)) {
+              setApprovalRows(json.data);
+            }
+          })
+          .catch(() => {});
+      }
+    };
+
+    loadPending();
+    window.addEventListener("pending-permissions-updated", loadPending);
 
     return () => {
       cancelled = true;
+      window.removeEventListener("pending-permissions-updated", loadPending);
     };
   }, [employeeId, isSummaryViewer]);
 

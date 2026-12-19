@@ -181,7 +181,7 @@ const CreateAttendance = () => {
   };
 
   return (
-    <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 max-w-4xl mx-auto mt-8">
+    <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 w-full max-w-4xl mx-auto mt-8">
       <h2 className="text-2xl font-bold text-gray-800 mb-6">Create Attendance Record</h2>
       
       <form onSubmit={handleSubmit} className="space-y-6">
