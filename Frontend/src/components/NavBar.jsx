@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { Clock } from "lucide-react";
 import NotificationIcon from "../assets/NavIcons/Notification.svg";
 import RegisterPage from "../components/EmployeeManagement/ManagementLayout";
 import ProfilePage from "../components/Profile";
@@ -6,17 +7,75 @@ import Attendance from "../components/Attendance";
 import Notification from "./Notification/NotificationsModal";
 import LoginIcon from "../assets/NavIcons/Login.webp";
 
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
+
+const isMissedAttendanceNotification = (n) => {
+  if (!n) return false;
+  const type = (n.type || "").toLowerCase();
+  const reqType = (n.requestType || "").toLowerCase();
+  const dataType = (n.data?.type || "").toLowerCase();
+  return (
+    type === "missed_attendance" ||
+    reqType === "missed_attendance_request" ||
+    dataType === "missed_attendance"
+  );
+};
+
 export default function NavBar({ type, socketData }) {
   const [user, setUser] = useState(null);
   const [openRegister, setOpenRegister] = useState(false);
   const [openProfile, setOpenProfile] = useState(false);
   const [openAttendance, setOpenAttendance] = useState(false);
+  const [openMissedDirectly, setOpenMissedDirectly] = useState(false);
+  const [openMissedNotifications, setOpenMissedNotifications] = useState(false);
+  const [activeMissedStatusMap, setActiveMissedStatusMap] = useState(null);
+  const [canViewNotifications, setCanViewNotifications] = useState(true);
   const [openNotifications, setOpenNotifications] = useState(false);
   const notificationRef = useRef(null);
+  const missedNotificationRef = useRef(null);
 
-  // Get notification data from socketData prop
-  const unreadCount = socketData?.unreadCount || 0;
-  const notifications = socketData?.notifications || [];
+  // Get notification data from socketData prop and separate missed attendance
+  const allNotifications = socketData?.notifications || [];
+  const missedAttendanceNotifications = allNotifications
+    .filter((n) => {
+      if (!isMissedAttendanceNotification(n)) return false;
+      if ((n.status || "").toLowerCase() === "cancelled") return false;
+      // If we have fetched active missed attendance records, hide any cancelled/deleted ones
+      if (activeMissedStatusMap !== null) {
+        const reqId = n.data?.requestId ?? n.requestId;
+        if (reqId !== undefined && reqId !== null) {
+          return activeMissedStatusMap.has(String(reqId));
+        }
+      }
+      return true;
+    })
+    .map((n) => {
+      const reqId = n.data?.requestId ?? n.requestId;
+      if (activeMissedStatusMap !== null && reqId !== undefined && reqId !== null) {
+        const liveStatus = activeMissedStatusMap.get(String(reqId));
+        if (liveStatus) {
+          return {
+            ...n,
+            status: liveStatus,
+            data: n.data ? { ...n.data, status: liveStatus } : n.data,
+          };
+        }
+      }
+      return n;
+    });
+  const generalNotifications = allNotifications.filter(
+    (n) => !isMissedAttendanceNotification(n)
+  );
+  const unreadCount = generalNotifications.filter((n) => !n.read).length;
+  // Show count of missed attendance requests until they are approved or rejected
+  const missedPendingCount = missedAttendanceNotifications.filter((n) => {
+    const reqId = n.data?.requestId ?? n.requestId;
+    if (activeMissedStatusMap !== null && reqId !== undefined && reqId !== null) {
+      return activeMissedStatusMap.get(String(reqId)) === "pending";
+    }
+    const status = (n.status || n.data?.status || "pending").toLowerCase();
+    return status === "pending";
+  }).length;
   const isConnected = socketData?.isConnected || false;
 
   const storedUser =
@@ -71,8 +130,69 @@ export default function NavBar({ type, socketData }) {
 
   const handleRegister = () => setOpenRegister((prev) => !prev);
   const handleProfile = () => setOpenProfile((prev) => !prev);
-  const handleNotifications = () => setOpenNotifications((prev) => !prev);
-  const handleAttendance = () => setOpenAttendance((prev) => !prev);
+  const handleNotifications = () => {
+    setOpenMissedNotifications(false);
+    setOpenNotifications((prev) => !prev);
+  };
+  const handleAttendance = () => {
+    setOpenMissedDirectly(false);
+    setOpenAttendance((prev) => !prev);
+  };
+  const handleMissedNotifications = () => {
+    setOpenNotifications(false);
+    setOpenMissedNotifications((prev) => !prev);
+  };
+
+  const fetchActiveMissedIds = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/attendance/missed-attendance`);
+      const data = await res.json();
+      if (data?.status && Array.isArray(data.data)) {
+        const statusMap = new Map(
+          data.data.map((r) => [String(r.id), (r.status || "pending").toLowerCase()])
+        );
+        setActiveMissedStatusMap(statusMap);
+      }
+    } catch (err) {
+      console.warn("NavBar: failed to fetch active missed attendance IDs:", err);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchActiveMissedIds();
+    const onUpdated = () => {
+      fetchActiveMissedIds();
+      if (socketData?.refreshNotifications) {
+        socketData.refreshNotifications();
+      }
+    };
+    window.addEventListener("missed-attendance-updated", onUpdated);
+    return () => window.removeEventListener("missed-attendance-updated", onUpdated);
+  }, [socketData, fetchActiveMissedIds]);
+
+  useEffect(() => {
+    const checkNotificationAccess = async () => {
+      try {
+        const raw = localStorage.getItem("user") || sessionStorage.getItem("user");
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        const desig = parsed?.designation;
+        const empId = parsed?.userName || parsed?.employee_id;
+        if (!desig) return;
+        const params = new URLSearchParams({ designation: desig });
+        if (empId) params.set("employee_id", empId);
+        const res = await fetch(`${API_BASE_URL}/role-access/my-permissions?${params.toString()}`);
+        const data = await res.json();
+        const perms = data?.permissions || data?.data;
+        if (perms && Object.prototype.hasOwnProperty.call(perms, "/notifications")) {
+          setCanViewNotifications(Boolean(perms["/notifications"]));
+        }
+      } catch (err) {
+        console.warn("NavBar: failed to check notification permission:", err);
+      }
+    };
+    checkNotificationAccess();
+  }, []);
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -81,6 +201,12 @@ export default function NavBar({ type, socketData }) {
         !notificationRef.current.contains(event.target)
       ) {
         setOpenNotifications(false);
+      }
+      if (
+        missedNotificationRef.current &&
+        !missedNotificationRef.current.contains(event.target)
+      ) {
+        setOpenMissedNotifications(false);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -106,38 +232,76 @@ export default function NavBar({ type, socketData }) {
                 <img src={LoginIcon} alt="Login" />
               </div>
 
-              <div className="relative" ref={notificationRef} title="Notification">
-                <img
-                  src={NotificationIcon}
-                  alt="Notification"
-                  className="w-[1.7vw] h-[1.7vw] rounded-full cursor-pointer hover:scale-110 transition-transform duration-200"
-                  title="Notifications"
-                  onClick={handleNotifications}
-                />
-                {/* Show unread count badge */}
-                {unreadCount > 0 && (
-                  <span className="absolute -top-[0.4vw] -right-[0.4vw] flex items-center justify-center h-[1.2vw] min-w-[1.2vw] px-[0.2vw] bg-red-500 text-white text-[0.65vw] font-bold rounded-full leading-none pointer-events-none">
-                    {unreadCount}
+              <div
+                className="relative"
+                ref={missedNotificationRef}
+                title="Missed Attendance Notifications"
+              >
+                <div
+                  className="w-[1.6vw] h-[1.6vw] cursor-pointer hover:scale-110 transition-transform duration-200 rounded-full flex items-center justify-center text-gray-700 hover:text-blue-600"
+                  onClick={handleMissedNotifications}
+                >
+                  <Clock className="w-[1.35vw] h-[1.35vw]" />
+                </div>
+                {missedPendingCount > 0 && (
+                  <span className="absolute -top-[0.4vw] -right-[0.4vw] flex items-center justify-center h-[1.1vw] min-w-[1.1vw] px-[0.2vw] bg-amber-500 text-white text-[0.6vw] font-bold rounded-full leading-none pointer-events-none">
+                    {missedPendingCount}
                   </span>
                 )}
-
-                {/* Connection indicator (optional) */}
-                {isConnected && (
-                  <span className="absolute bottom-0 right-0 w-[0.4vw] h-[0.4vw] bg-green-500 rounded-full border-2 border-white"></span>
-                )}
-
-                {/* Notification Modal with all props */}
-                {openNotifications && (
+                {openMissedNotifications && (
                   <Notification
-                    onClose={() => setOpenNotifications(false)}
-                    notifications={notifications}
+                    title="Missed Attendance"
+                    hideTabs={true}
+                    onClose={() => setOpenMissedNotifications(false)}
+                    notifications={missedAttendanceNotifications}
                     onMarkAsRead={socketData?.markAsRead}
                     onClear={socketData?.clearNotification}
-                    onClearAll={socketData?.clearAllNotifications}
+                    onClearAll={() => {
+                      const clearable = missedAttendanceNotifications.filter((n) => {
+                        const s = (n.status || n.data?.status || "").toLowerCase();
+                        return s === "approved" || s === "rejected";
+                      });
+                      clearable.forEach((n) => socketData?.clearNotification?.(n.id));
+                    }}
                     refreshNotifications={socketData?.refreshNotifications}
                   />
                 )}
               </div>
+
+              {canViewNotifications && (
+                <div className="relative" ref={notificationRef} title="Notification">
+                  <img
+                    src={NotificationIcon}
+                    alt="Notification"
+                    className="w-[1.7vw] h-[1.7vw] rounded-full cursor-pointer hover:scale-110 transition-transform duration-200"
+                    title="Notifications"
+                    onClick={handleNotifications}
+                  />
+                  {/* Show unread count badge */}
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-[0.4vw] -right-[0.4vw] flex items-center justify-center h-[1.2vw] min-w-[1.2vw] px-[0.2vw] bg-red-500 text-white text-[0.65vw] font-bold rounded-full leading-none pointer-events-none">
+                      {unreadCount}
+                    </span>
+                  )}
+
+                  {/* Connection indicator (optional) */}
+                  {isConnected && (
+                    <span className="absolute bottom-0 right-0 w-[0.4vw] h-[0.4vw] bg-green-500 rounded-full border-2 border-white"></span>
+                  )}
+
+                  {/* Notification Modal with all props */}
+                  {openNotifications && (
+                    <Notification
+                      onClose={() => setOpenNotifications(false)}
+                      notifications={generalNotifications}
+                      onMarkAsRead={socketData?.markAsRead}
+                      onClear={socketData?.clearNotification}
+                      onClearAll={socketData?.clearAllNotifications}
+                      refreshNotifications={socketData?.refreshNotifications}
+                    />
+                  )}
+                </div>
+              )}
 
               {(() => {
                 const user = storedUser ? JSON.parse(storedUser) : null;
@@ -193,7 +357,16 @@ export default function NavBar({ type, socketData }) {
 
       {openAttendance && (
         <div className="fixed inset-0 z-50">
-          <Attendance onClose={handleAttendance} />
+          <Attendance
+            onClose={() => {
+              setOpenAttendance(false);
+              setOpenMissedDirectly(false);
+              if (socketData?.refreshNotifications) {
+                socketData.refreshNotifications();
+              }
+            }}
+            initialOpenMissed={openMissedDirectly}
+          />
         </div>
       )}
     </>

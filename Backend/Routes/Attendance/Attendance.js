@@ -506,6 +506,77 @@ router.get("/missed-attendance", async (req, res) => {
   }
 });
 
+// DELETE - Cancel a pending missed attendance request
+router.delete("/missed-attendance/:id", async (req, res) => {
+  let connection;
+  try {
+    const { id } = req.params;
+    const employee_id = req.query.employee_id || req.body?.employee_id;
+
+    connection = await getConnectionWithRetry();
+
+    let query = `DELETE FROM missed_attendance_requests WHERE id = ? AND status = 'pending'`;
+    const params = [id];
+
+    if (employee_id) {
+      query += ` AND employee_id = ?`;
+      params.push(employee_id);
+    }
+
+    const result = await new Promise((resolve, reject) => {
+      connection.query(query, params, (err, res) =>
+        err ? reject(err) : resolve(res),
+      );
+    });
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        status: false,
+        message: "Pending request not found or already processed",
+      });
+    }
+
+    // Remove corresponding missed attendance notification(s) so cancelled requests do not appear
+    const existingNotifs = await new Promise((resolve) => {
+      connection.query(
+        `SELECT employee_id, notification_id FROM user_notifications WHERE notification_id LIKE ?`,
+        [`missed_attendance_${id}_%`],
+        (err, rows) => resolve(err ? [] : rows || []),
+      );
+    });
+
+    await new Promise((resolve) => {
+      connection.query(
+        `DELETE FROM user_notifications WHERE notification_id LIKE ?`,
+        [`missed_attendance_${id}_%`],
+        () => resolve(),
+      );
+    });
+
+    if (io && existingNotifs.length > 0) {
+      for (const n of existingNotifs) {
+        const socketId = connectedUsers?.get(n.employee_id);
+        if (socketId) {
+          io.to(socketId).emit("missed-attendance-cancelled", {
+            requestId: Number(id),
+            notificationId: n.notification_id,
+          });
+        }
+      }
+    }
+
+    return res.json({
+      status: true,
+      message: "Missed attendance request cancelled successfully",
+    });
+  } catch (error) {
+    console.error("DELETE missed-attendance error:", error);
+    return res.status(500).json({ status: false, message: error.message });
+  } finally {
+    if (connection) connection.release();
+  }
+});
+
 // PATCH - Approve missed attendance request
 router.patch("/missed-attendance/:id/approve", async (req, res) => {
   let connection;

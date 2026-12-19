@@ -26,6 +26,7 @@ export function usePageTitle() {
     "/marketingLeeds": "Marketing Leeds",
     "/roleAccess": "Role Access",
     "/passwordManagement": "Password Management",
+    "/attendanceRules": "Attendance Rules",
     "/report": "Report",
     "/calendar": "Calendar",
     "/workdone": "Workdone",

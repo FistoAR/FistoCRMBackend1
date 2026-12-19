@@ -64,6 +64,7 @@ const AdminReport = lazy(() => import("./components/Management/Report"));
 const AdminCalendar = lazy(() => import("./components/Management/Calendar"));
 const RoleAccessManagement = lazy(() => import("./components/Management/RoleAccessManagement"));
 const PasswordManagement = lazy(() => import("./components/Management/PasswordManagement"));
+const AttendanceRules = lazy(() => import("./components/Management/AttendanceRules"));
 const GeneratePDF = lazy(() => import("./components/Management/GeneratePDF"));
 
 // Lazy Loaded HR Components
@@ -171,6 +172,7 @@ function AppContent() {
                 <Route path="marketingLeeds" element={<MarketingLeeds />} />
                 <Route path="roleAccess" element={<RoleAccessManagement />} />
                 <Route path="passwordManagement" element={<PasswordManagement />} />
+                <Route path="attendanceRules" element={<AttendanceRules />} />
                 <Route path="report" element={<AdminReport />} />
                 <Route path="calendar" element={<AdminCalendar />} />
                 <Route path="workdone" element={<PHworkdone />} />

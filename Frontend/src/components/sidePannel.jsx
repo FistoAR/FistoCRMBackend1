@@ -328,6 +328,7 @@ const getMenuConfig = () => ({
     { path: "/marketingLeeds", icon: CallsIcon, label: "Marketing Leeds" },
     { path: "/roleAccess", icon: hrActivityIcon, label: "Role Access" },
     { path: "/passwordManagement", icon: hrActivityIcon, label: "Password Management" },
+    { path: "/attendanceRules", icon: hrActivityIcon, label: "Attendance Rules" },
     { path: "/generatePdf", icon: AddReportIcon, label: "Generate PDF" },
   ],
   project: [

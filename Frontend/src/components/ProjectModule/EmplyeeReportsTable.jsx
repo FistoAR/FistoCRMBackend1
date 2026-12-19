@@ -52,6 +52,7 @@ export default function EmployeeTaskTable({
   onTaskUpdate,
   startDate,
   endDate,
+  correctionDate,
   projectType,
   projectTab,
   statusHistory,
@@ -143,6 +144,22 @@ export default function EmployeeTaskTable({
       .substring(0, 2)
       .toUpperCase();
   };
+
+  const getEffectiveEndDate = (baseEndDate, corrections) => {
+    let latest = baseEndDate && !isNaN(new Date(baseEndDate)) ? new Date(baseEndDate) : null;
+    if (Array.isArray(corrections) && corrections.length > 0) {
+      corrections.forEach((c) => {
+        const candidate = c?.date || c?.endDate || c;
+        const d = candidate ? new Date(candidate) : null;
+        if (d && !isNaN(d) && (!latest || d > latest)) {
+          latest = d;
+        }
+      });
+    }
+    return latest ? latest.toISOString().split("T")[0] : "";
+  };
+
+  const effectiveEndDate = getEffectiveEndDate(endDate, correctionDate);
 
   const getMinDate = (startDate, endDate) => {
     const today = new Date();
@@ -2384,14 +2401,8 @@ export default function EmployeeTaskTable({
                                     <input
                                       type="date"
                                       value={dateChangeData.startDate}
-                                      min={getMinDate(startDate, endDate)}
-                                      max={
-                                        endDate && !isNaN(new Date(endDate))
-                                          ? new Date(endDate)
-                                              .toISOString()
-                                              .split("T")[0]
-                                          : ""
-                                      }
+                                      min={getMinDate(startDate, effectiveEndDate || endDate)}
+                                      max={effectiveEndDate}
                                       disabled={selectedTask.percentage > 1}
                                       onChange={(e) =>
                                         setDateChangeData({
@@ -2446,14 +2457,8 @@ export default function EmployeeTaskTable({
                                     <input
                                       type="date"
                                       value={dateChangeData.endDate}
-                                      min={getMinDate(startDate, endDate)}
-                                      max={
-                                        endDate && !isNaN(new Date(endDate))
-                                          ? new Date(endDate)
-                                              .toISOString()
-                                              .split("T")[0]
-                                          : ""
-                                      }
+                                      min={dateChangeData.startDate || getMinDate(startDate, effectiveEndDate || endDate)}
+                                      max={effectiveEndDate}
                                       onChange={(e) =>
                                         setDateChangeData({
                                           ...dateChangeData,

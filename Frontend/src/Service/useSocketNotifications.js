@@ -422,6 +422,22 @@ export default function useSocketNotifications() {
         // All existing socket handlers remain unchanged below
         // ──────────────────────────────────────────────────────────
 
+        socket.on("missed-attendance-cancelled", ({ requestId, notificationId }) => {
+          setNotifications((prev) =>
+            prev.filter((n) => {
+              if (notificationId && n.id === notificationId) return false;
+              if (
+                requestId != null &&
+                n.type === "missed_attendance" &&
+                Number(n.data?.requestId) === Number(requestId)
+              ) {
+                return false;
+              }
+              return true;
+            })
+          );
+        });
+
         socket.on("new-request-notification", async (data) => {
           await playNotificationSound();
 

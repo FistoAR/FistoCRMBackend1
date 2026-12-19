@@ -150,6 +150,33 @@ const MissedAttendanceModal = ({ onClose, employeeData, showToast, morningInDone
   const [showHistory, setShowHistory] = useState(false);
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [cancellingId, setCancellingId] = useState(null);
+
+  const handleCancelRequest = async (requestId) => {
+    if (!window.confirm("Are you sure you want to cancel this pending missed attendance request?")) {
+      return;
+    }
+    setCancellingId(requestId);
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/missed-attendance/${requestId}?employee_id=${encodeURIComponent(employeeData.userName)}`,
+        { method: "DELETE" }
+      );
+      const data = await response.json();
+      if (data.status) {
+        setHistory((prev) => prev.filter((item) => item.id !== requestId));
+        showToast("Success", "Missed attendance request cancelled.");
+        window.dispatchEvent(new Event("missed-attendance-updated"));
+      } else {
+        showToast("Error", data.message || "Could not cancel request");
+      }
+    } catch (error) {
+      console.error("Error cancelling missed attendance:", error);
+      showToast("Error", "Network error. Please try again.");
+    } finally {
+      setCancellingId(null);
+    }
+  };
 
   // Fetch history when toggled
   useEffect(() => {
@@ -223,6 +250,7 @@ const MissedAttendanceModal = ({ onClose, employeeData, showToast, morningInDone
 
       if (data.status) {
         showToast("Success", "Missed attendance request submitted successfully!");
+        window.dispatchEvent(new Event("missed-attendance-updated"));
         onClose();
       } else {
         showToast("Error", data.message || "Failed to submit request");
@@ -316,7 +344,7 @@ const MissedAttendanceModal = ({ onClose, employeeData, showToast, morningInDone
                         </div>
                       </div>
                       
-                      <div className="flex flex-col items-end">
+                      <div className="flex flex-col items-end gap-[0.4vw]">
                         <span className={`px-[0.8vw] py-[0.25vw] rounded-full text-[0.75vw] font-bold shadow-sm ${
                           item.status === "approved" ? "bg-green-100 text-green-700 ring-1 ring-green-200" :
                           item.status === "rejected" ? "bg-red-100 text-red-700 ring-1 ring-red-200" :
@@ -324,8 +352,18 @@ const MissedAttendanceModal = ({ onClose, employeeData, showToast, morningInDone
                         }`}>
                           {item.status.toUpperCase()}
                         </span>
+                        {item.status === "pending" && (
+                          <button
+                            type="button"
+                            disabled={cancellingId === item.id}
+                            onClick={() => handleCancelRequest(item.id)}
+                            className="px-[0.7vw] py-[0.2vw] rounded-md text-[0.7vw] font-semibold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 transition-all cursor-pointer disabled:opacity-50"
+                          >
+                            {cancellingId === item.id ? "Cancelling..." : "Cancel"}
+                          </button>
+                        )}
                         {item.reviewed_at && (
-                          <span className="text-[0.65vw] text-gray-400 mt-[0.3vw]">
+                          <span className="text-[0.65vw] text-gray-400 mt-[0.1vw]">
                             Reviewed on {new Date(item.reviewed_at).toLocaleDateString()}
                           </span>
                         )}
@@ -490,12 +528,12 @@ const MissedAttendanceModal = ({ onClose, employeeData, showToast, morningInDone
 };
 
 // ==================== MAIN ATTENDANCE COMPONENT ====================
-const Attendance = ({ onClose }) => {
+const Attendance = ({ onClose, initialOpenMissed = false }) => {
   const queryClient = useQueryClient();
   const [currentTime, setCurrentTime] = useState("");
   const [serverTimeOffset, setServerTimeOffset] = useState(0);
   const [isTimeSynced, setIsTimeSynced] = useState(false);
-  const [showMissedAttendanceModal, setShowMissedAttendanceModal] = useState(false);
+  const [showMissedAttendanceModal, setShowMissedAttendanceModal] = useState(initialOpenMissed);
 
   // Synchronously load user data from storage to avoid blank render / timing mismatch
   const storedUser = useMemo(() => {

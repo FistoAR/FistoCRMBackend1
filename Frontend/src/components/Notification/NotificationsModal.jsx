@@ -530,14 +530,16 @@ const NotificationListItem = ({
             <div className="w-[0.5vw] h-[0.5vw] bg-blue-500 rounded-full flex-shrink-0"></div>
           )}
 
-          {/* Delete button */}
-          <button
-            onClick={handleDelete}
-            className="p-[0.3vw] rounded-full hover:bg-red-100 transition-colors opacity-0 group-hover:opacity-100"
-            title="Delete notification"
-          >
-            <X className="w-[1.2vw] h-[1.2vw] text-red-600" />
-          </button>
+          {/* Delete button - only show for approved or rejected */}
+          {(effectiveStatus === "approved" || effectiveStatus === "rejected") && (
+            <button
+              onClick={handleDelete}
+              className="p-[0.3vw] rounded-full hover:bg-red-100 transition-colors flex-shrink-0"
+              title="Delete notification"
+            >
+              <X className="w-[1.2vw] h-[1.2vw] text-red-600" />
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -1506,6 +1508,9 @@ export default function NotificationsModal({
   onClear,
   onClearAll,
   refreshNotifications = null,
+  title = "Notifications",
+  hideClear = false,
+  hideTabs = false,
 }) {
   const [activeTab, setActiveTab] = useState("All");
   const [activeSubTab, setActiveSubTab] = useState(null);
@@ -1703,7 +1708,7 @@ export default function NotificationsModal({
         {/* Header */}
         <div className="flex-shrink-0 flex justify-between items-center p-4 border-b border-gray-200">
           <h2 className="text-[1.2vw] font-semibold text-gray-800">
-            Notifications
+            {title}
             {notifications.length > 0 && (
               <span className="ml-2 text-[0.9vw] text-gray-500">
                 ({notifications.filter((n) => !n.read).length} unread)
@@ -1716,20 +1721,24 @@ export default function NotificationsModal({
               isChecked={showOnlyUnread}
               onToggle={() => setShowOnlyUnread(!showOnlyUnread)}
             />
-            {notifications.length > 0 && (
-              <button
-                onClick={handleClearAll}
-                disabled={clearingAll}
-                className="text-[0.85vw] text-blue-600 hover:text-blue-800 font-medium disabled:opacity-50"
-              >
-                Clear All
-              </button>
-            )}
+            {!hideClear &&
+              notifications.some((n) => {
+                const s = getNotificationStatus(n);
+                return s === "approved" || s === "rejected";
+              }) && (
+                <button
+                  onClick={handleClearAll}
+                  disabled={clearingAll}
+                  className="text-[0.85vw] text-blue-600 hover:text-blue-800 font-medium disabled:opacity-50"
+                >
+                  Clear All
+                </button>
+              )}
           </div>
         </div>
 
         {/* Tabs Section */}
-        {!selectedNotification && (
+        {!hideTabs && !selectedNotification && (
           <div className="flex-shrink-0">
             <TabsBar
               tabs={Object.keys(tabsConfig)}

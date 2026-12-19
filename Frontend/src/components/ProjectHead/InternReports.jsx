@@ -100,6 +100,87 @@ const InternReports = () => {
 
   const API_URL = import.meta.env.VITE_API_BASE_URL;
 
+  const [attendanceRules, setAttendanceRules] = useState({
+    shift_start: "09:30",
+    grace_until: "09:43",
+    weekday_target_minutes: 480,
+    weekday_cutoff_time: "18:45",
+    saturday_half_day: 1,
+    saturday_target_minutes: 300,
+    saturday_cutoff_time: "14:30",
+    permission_auto_tally: 0,
+  });
+
+  const [dateOverrides, setDateOverrides] = useState([]);
+  const [employeeOverrides, setEmployeeOverrides] = useState([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${API_URL}/attendance-rules`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (!cancelled && json?.success) {
+          if (json.data) {
+            setAttendanceRules((prev) => ({ ...prev, ...json.data }));
+          }
+          if (Array.isArray(json.dateOverrides)) {
+            setDateOverrides(json.dateOverrides);
+          }
+          if (Array.isArray(json.employeeOverrides)) {
+            setEmployeeOverrides(json.employeeOverrides);
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [API_URL]);
+
+  const resolveEffectiveRule = (employeeId, reportDateIso) => {
+    const empIdStr = String(employeeId || "").trim();
+    const empOv = employeeOverrides.find((ov) => {
+      if (String(ov.employee_id || "").trim() !== empIdStr) return false;
+      if (ov.from_date && reportDateIso && reportDateIso < ov.from_date) return false;
+      if (ov.to_date && reportDateIso && reportDateIso > ov.to_date) return false;
+      return true;
+    });
+    if (empOv) {
+      return {
+        graceUntil: String(empOv.grace_until || attendanceRules.grace_until || "09:43").slice(0, 5),
+        targetMins: Number(empOv.target_minutes) || 480,
+        cutoffTime: String(empOv.cutoff_time || "18:45").slice(0, 5),
+        isNightShift: Boolean(Number(empOv.is_night_shift)),
+        source: empOv.is_night_shift ? "night" : "employee",
+      };
+    }
+
+    const dateOv = dateOverrides.find((ov) => ov.override_date === reportDateIso);
+    if (dateOv) {
+      return {
+        graceUntil: String(dateOv.grace_until || attendanceRules.grace_until || "09:43").slice(0, 5),
+        targetMins: Number(dateOv.target_minutes) || 480,
+        cutoffTime: String(dateOv.cutoff_time || "18:00").slice(0, 5),
+        isNightShift: false,
+        source: "date",
+      };
+    }
+
+    const reportDay = reportDateIso ? new Date(`${reportDateIso}T00:00:00`).getDay() : -1;
+    const isSatHalfDay = reportDay === 6 && Boolean(Number(attendanceRules.saturday_half_day));
+    return {
+      graceUntil: String(attendanceRules.grace_until || "09:43").slice(0, 5),
+      targetMins: isSatHalfDay
+        ? Number(attendanceRules.saturday_target_minutes) || 300
+        : Number(attendanceRules.weekday_target_minutes) || 480,
+      cutoffTime: isSatHalfDay
+        ? String(attendanceRules.saturday_cutoff_time || "14:30").slice(0, 5)
+        : String(attendanceRules.weekday_cutoff_time || "18:45").slice(0, 5),
+      isNightShift: false,
+      source: isSatHalfDay ? "saturday" : "default",
+    };
+  };
+
   // ✅ Define filter state helpers EARLY (needed by useEffect)
   const canFilterEmployee = () => {
     return userInfo?.isAdmin || userInfo?.isTeamHead;
@@ -1179,7 +1260,7 @@ const InternReports = () => {
                                           <td
                                             rowSpan={timesRowSpan}
                                             className={`px-[0.5vw] py-[0.5vw] text-[0.75vw] border border-gray-300 text-center align-middle ${
-                                              String(report.morning_in || "") >= "09:43:00"
+                                              String(report.morning_in || "") >= `${String(attendanceRules.grace_until || "09:43").slice(0, 5)}:00`
                                                 ? "bg-amber-50 text-amber-900 font-semibold"
                                                 : "text-gray-900"
                                             }`}
@@ -1224,18 +1305,35 @@ const InternReports = () => {
                                                 const mMatch = String(report.total_hours || "").match(/(\d+)\s*minute/);
                                                 const totalMins = (hMatch ? parseInt(hMatch[1], 10) * 60 : 0) + (mMatch ? parseInt(mMatch[1], 10) : 0);
                                                 const mIn = String(report.morning_in || "");
-                                                const isLate = mIn >= "09:43:00";
-
                                                 const nowIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
                                                 const todayIsoIst = nowIst.toISOString().slice(0, 10);
                                                 const nowTimeIst = nowIst.toISOString().slice(11, 16); // HH:MM
-                                                const reportDateIso = String(report.date || report.login_date || "").slice(0, 10);
-                                                const isTodayBefore645 = reportDateIso === todayIsoIst && nowTimeIst < "18:45";
+                                                const reportDateIso = String(report.report_date || report.date || report.login_date || "").slice(0, 10);
 
-                                                if (isLate && totalMins >= 480) {
+                                                const rule = resolveEffectiveRule(report.employee_id, reportDateIso);
+                                                const graceLimit = `${rule.graceUntil}:00`;
+                                                const isLate = !rule.isNightShift && mIn >= graceLimit;
+
+                                                const targetMins = rule.targetMins;
+                                                const cutoffTime = rule.cutoffTime;
+                                                const targetLabel = `${Math.round((targetMins / 60) * 10) / 10}h`;
+                                                const isTodayBeforeCutoff = reportDateIso === todayIsoIst && nowTimeIst < cutoffTime;
+
+                                                const hasApprovedPermission =
+                                                  Boolean(Number(attendanceRules.permission_auto_tally)) &&
+                                                  (report.tasks || []).some(
+                                                    (t) =>
+                                                      t.task_type === "permission" &&
+                                                      (String(t.status || "").toLowerCase() === "approved" ||
+                                                        String(t.management_status || "").toLowerCase() === "approved")
+                                                  );
+
+                                                if (isLate && (totalMins >= targetMins || hasApprovedPermission)) {
                                                   return (
                                                     <span className="inline-block px-[0.4vw] py-[0.1vw] text-[0.68vw] font-semibold bg-green-100 text-green-800 rounded">
-                                                      Tallied (8h+)
+                                                      {hasApprovedPermission && totalMins < targetMins
+                                                        ? "Tallied (Perm)"
+                                                        : `Tallied (${targetLabel}+)`}
                                                     </span>
                                                   );
                                                 }
@@ -1246,13 +1344,13 @@ const InternReports = () => {
                                                     </span>
                                                   );
                                                 }
-                                                if (totalMins > 0 && totalMins < 480) {
-                                                  if (isTodayBefore645) {
+                                                if (totalMins > 0 && totalMins < targetMins) {
+                                                  if (isTodayBeforeCutoff) {
                                                     return <span className="text-gray-500">-</span>;
                                                   }
                                                   return (
                                                     <span className="inline-block px-[0.4vw] py-[0.1vw] text-[0.68vw] font-medium bg-red-100 text-red-700 rounded">
-                                                      &lt; 8h
+                                                      &lt; {targetLabel}
                                                     </span>
                                                   );
                                                 }

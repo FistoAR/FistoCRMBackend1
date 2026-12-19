@@ -1164,6 +1164,7 @@ export default function Overview() {
             onTaskUpdate={handleTaskUpdate}
             startDate={projectData.startDate}
             endDate={projectData.endDate}
+            correctionDate={projectData.correctionDate}
             projectType={projectData.projectType || projectType}
             projectTab={projectTab}
             statusHistory={statusHistory}

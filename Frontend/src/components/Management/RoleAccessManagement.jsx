@@ -169,6 +169,12 @@ const ALL_SYSTEM_TABS = [
   },
   {
     group: "Management",
+    label: "Attendance Rules",
+    desc: "Configure Shift Timings & Saturday Half-Day Rules",
+    path: "/attendanceRules",
+  },
+  {
+    group: "Management",
     label: "Generate PDF",
     desc: "Generate Official HR & Finance PDF Documents",
     path: "/generatePdf",
@@ -210,6 +216,12 @@ const ALL_SYSTEM_TABS = [
     label: "Sticky Notes",
     desc: "Sticky Notes & Quick Tasks",
     path: "/notes",
+  },
+  {
+    group: "General",
+    label: "Notifications",
+    desc: "Top Bar Notification Bell & Alerts",
+    path: "/notifications",
   },
 ];
 
