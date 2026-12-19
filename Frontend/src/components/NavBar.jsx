@@ -217,7 +217,7 @@ export default function NavBar({ type, socketData }) {
 
   return (
     <>
-      <div className={`sticky top-0 py-[0.3vw] z-40 min-h-[6vh] max-h-[6vh]`}>
+      <div className={`sticky top-0 py-[0.3vw] ${openNotifications || openMissedNotifications ? "z-[1000]" : "z-40"} min-h-[6vh] max-h-[6vh]`}>
         <div className="flex justify-between items-start">
           <div className="text-[1vw] ml-[0.3vw] font-semibold text-gray-700">
             {type}

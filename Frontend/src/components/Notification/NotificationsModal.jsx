@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   CheckCircle,
   XCircle,
@@ -8,6 +9,7 @@ import {
   ChevronLeft,
   ClipboardCheck,
   Edit,
+  ArrowRight,
 } from "lucide-react";
 
 // Configuration for tabs
@@ -407,7 +409,11 @@ const NotificationListItem = ({
   onClick,
   onDelete,
   isDeleting,
+  onGoToRequest,
 }) => {
+  const notifType = (notification.type || "").toLowerCase();
+  const isLeaveOrPermission =
+    notifType === "leave" || notifType === "permission";
   const itemData = getNotificationDetails(notification);
   const effectiveStatus = getNotificationStatus(notification);
   const timeData = useMemo(
@@ -528,6 +534,21 @@ const NotificationListItem = ({
           {/* Unread indicator */}
           {!notification.read && (
             <div className="w-[0.5vw] h-[0.5vw] bg-blue-500 rounded-full flex-shrink-0"></div>
+          )}
+
+          {/* Go to Request page arrow for Leave & Permission */}
+          {isLeaveOrPermission && onGoToRequest && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onGoToRequest(notification);
+              }}
+              className="p-[0.35vw] rounded-full hover:bg-blue-100 text-blue-600 transition-colors flex-shrink-0 cursor-pointer"
+              title={`Open ${notifType === "permission" ? "Permission" : "Leave"} Requests`}
+            >
+              <ArrowRight className="w-[1.15vw] h-[1.15vw]" />
+            </button>
           )}
 
           {/* Delete button - only show for approved or rejected */}
@@ -1512,6 +1533,7 @@ export default function NotificationsModal({
   hideClear = false,
   hideTabs = false,
 }) {
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("All");
   const [activeSubTab, setActiveSubTab] = useState(null);
   const [activeActivitySubTab, setActiveActivitySubTab] = useState(null);
@@ -1802,6 +1824,22 @@ export default function NotificationsModal({
                   onClick={() => setSelectedNotification(notif)}
                   onDelete={handleDelete}
                   isDeleting={deletingIds.has(notif.id)}
+                  onGoToRequest={(n) => {
+                    const tab =
+                      (n.type || "").toLowerCase() === "permission"
+                        ? "permission"
+                        : "leave";
+                    const details = getNotificationDetails(n);
+                    const empName = (
+                      details?.employee_name ||
+                      details?.employeeName ||
+                      ""
+                    ).trim();
+                    const params = new URLSearchParams({ tab });
+                    if (empName) params.set("search", empName);
+                    if (onClose) onClose();
+                    navigate(`/request?${params.toString()}`);
+                  }}
                 />
               ))}
             </div>

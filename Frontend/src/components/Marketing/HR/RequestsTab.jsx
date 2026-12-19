@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   CheckCircle,
@@ -158,9 +159,38 @@ const RequestsTab = ({
     refetchEmps();
   };
 
-  const [requestSubTab, setRequestSubTab] = useState("Leave Request");
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchParams] = useSearchParams();
+  const [requestSubTab, setRequestSubTab] = useState(() => {
+    const tabParam = (searchParams.get("tab") || "").toLowerCase();
+    return tabParam === "permission" ? "Permission Request" : "Leave Request";
+  });
+  const [searchTerm, setSearchTerm] = useState(
+    () => searchParams.get("search") || ""
+  );
   const [currentPage, setCurrentPage] = useState(1);
+  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [bulkProcessing, setBulkProcessing] = useState(false);
+  const lastCheckedIndexRef = useRef(null);
+  const [bulkConfirmModal, setBulkConfirmModal] = useState({
+    isOpen: false,
+    action: null,
+  });
+
+  useEffect(() => {
+    const tabParam = (searchParams.get("tab") || "").toLowerCase();
+    const searchParam = searchParams.get("search");
+    if (tabParam === "permission") {
+      setRequestSubTab("Permission Request");
+      setCurrentPage(1);
+    } else if (tabParam === "leave") {
+      setRequestSubTab("Leave Request");
+      setCurrentPage(1);
+    }
+    if (searchParam !== null) {
+      setSearchTerm(searchParam);
+      setCurrentPage(1);
+    }
+  }, [searchParams]);
   const [deleting, setDeleting] = useState(false);
   const [deleteModal, setDeleteModal] = useState({
     isOpen: false,
@@ -195,7 +225,143 @@ const RequestsTab = ({
 
   useEffect(() => {
     setCurrentPage(1);
+    setSelectedIds(new Set());
+    lastCheckedIndexRef.current = null;
   }, [searchTerm, requestSubTab, startDate, endDate, selectedEmployee]);
+
+  const toggleSelectRow = (id, index, shiftKey = false) => {
+    const lastIndex = lastCheckedIndexRef.current;
+    lastCheckedIndexRef.current = index;
+
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      const shouldCheck = !prev.has(id);
+
+      if (shiftKey && lastIndex !== null) {
+        const start = Math.min(lastIndex, index);
+        const end = Math.max(lastIndex, index);
+        for (let i = start; i <= end; i++) {
+          const row = paginatedRequests[i];
+          if (row) {
+            if (shouldCheck) next.add(row.id);
+            else next.delete(row.id);
+          }
+        }
+      } else {
+        if (shouldCheck) next.add(id);
+        else next.delete(id);
+      }
+
+      return next;
+    });
+  };
+
+  const handleBulkAction = async (action) => {
+    if (selectedIds.size === 0 || bulkProcessing) return;
+    setBulkProcessing(true);
+    try {
+      const userDataString = sessionStorage.getItem("user");
+      let approvedBy = null;
+      if (userDataString) {
+        const userData = JSON.parse(userDataString);
+        approvedBy = userData.employeeName || userData.userName || null;
+      }
+
+      const type = requestSubTab === "Leave Request" ? "leave" : "permission";
+      const ids = Array.from(selectedIds);
+      const results = await Promise.allSettled(
+        ids.map((id) => {
+          const endpoint =
+            type === "leave"
+              ? `${API_BASE_URL}/hr/leave-requests/${id}/${action}`
+              : `${API_BASE_URL}/hr/permission-requests/${id}/${action}`;
+          return fetch(endpoint, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ approvedBy }),
+          });
+        })
+      );
+
+      const failed = results.filter(
+        (r) => r.status === "rejected" || !r.value?.ok
+      ).length;
+      const succeeded = ids.length - failed;
+
+      if (failed === 0) {
+        showToast(
+          "Success",
+          `${succeeded} request${succeeded === 1 ? "" : "s"} ${
+            action === "approve" ? "approved" : "rejected"
+          } successfully`
+        );
+      } else {
+        showToast(
+          "Warning",
+          `${succeeded} updated, ${failed} failed`
+        );
+      }
+      setSelectedIds(new Set());
+      handleRefresh();
+    } catch (error) {
+      console.error("Bulk action error:", error);
+      showToast("Error", "Network error");
+    } finally {
+      setBulkProcessing(false);
+    }
+  };
+
+  const requestBulkAction = (action) => {
+    if (selectedIds.size === 0 || bulkProcessing) return;
+    if (selectedIds.size > 1) {
+      setBulkConfirmModal({ isOpen: true, action });
+      return;
+    }
+    if (action === "delete") {
+      setBulkConfirmModal({ isOpen: true, action: "delete" });
+      return;
+    }
+    handleBulkAction(action);
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.size === 0 || bulkProcessing) return;
+    setBulkProcessing(true);
+    try {
+      const type = requestSubTab === "Leave Request" ? "leave" : "permission";
+      const ids = Array.from(selectedIds);
+      const results = await Promise.allSettled(
+        ids.map((id) => {
+          const endpoint =
+            type === "leave"
+              ? `${API_BASE_URL}/hr/leave-requests/${id}`
+              : `${API_BASE_URL}/hr/permission-requests/${id}`;
+          return fetch(endpoint, { method: "DELETE" });
+        })
+      );
+
+      const failed = results.filter(
+        (r) => r.status === "rejected" || !r.value?.ok
+      ).length;
+      const succeeded = ids.length - failed;
+
+      if (failed === 0) {
+        showToast(
+          "Success",
+          `${succeeded} request${succeeded === 1 ? "" : "s"} deleted successfully`
+        );
+      } else {
+        showToast("Warning", `${succeeded} deleted, ${failed} failed`);
+      }
+      setSelectedIds(new Set());
+      handleRefresh();
+    } catch (error) {
+      console.error("Bulk delete error:", error);
+      showToast("Error", "Network error");
+    } finally {
+      setBulkProcessing(false);
+    }
+  };
 
   const handleAction = async (requestId, action, type) => {
     try {
@@ -813,6 +979,84 @@ const RequestsTab = ({
         </div>
       )}
 
+      {/* Bulk Action Confirmation Modal */}
+      {bulkConfirmModal.isOpen && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-[1px]">
+          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-full max-w-md mx-4 p-5 space-y-4">
+            <div className="flex items-start justify-between">
+              <h3 className="text-base font-semibold text-gray-900">
+                {bulkConfirmModal.action === "approve"
+                  ? "Approve Selected Requests"
+                  : bulkConfirmModal.action === "reject"
+                    ? "Reject Selected Requests"
+                    : "Delete Selected Requests"}
+              </h3>
+              <button
+                type="button"
+                onClick={() =>
+                  setBulkConfirmModal({ isOpen: false, action: null })
+                }
+                className="text-gray-400 hover:text-gray-600 cursor-pointer"
+                aria-label="Close modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-sm text-gray-600">
+              Are you sure you want to{" "}
+              <span className="font-semibold text-gray-900">
+                {bulkConfirmModal.action}
+              </span>{" "}
+              <span className="font-semibold text-gray-900">
+                {selectedIds.size}
+              </span>{" "}
+              selected {requestSubTab === "Leave Request" ? "leave" : "permission"}{" "}
+              request{selectedIds.size === 1 ? "" : "s"}?
+              {bulkConfirmModal.action === "delete" &&
+                " This action cannot be undone."}
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={bulkProcessing}
+                onClick={() =>
+                  setBulkConfirmModal({ isOpen: false, action: null })
+                }
+                className="cursor-pointer px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100 text-sm font-medium transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={bulkProcessing}
+                onClick={() => {
+                  const action = bulkConfirmModal.action;
+                  setBulkConfirmModal({ isOpen: false, action: null });
+                  if (action === "delete") {
+                    handleBulkDelete();
+                  } else if (action) {
+                    handleBulkAction(action);
+                  }
+                }}
+                className={`cursor-pointer disabled:opacity-50 px-4 py-2 rounded-lg text-white text-sm font-medium transition-colors ${
+                  bulkConfirmModal.action === "approve"
+                    ? "bg-green-600 hover:bg-green-700"
+                    : bulkConfirmModal.action === "reject"
+                      ? "bg-red-600 hover:bg-red-700"
+                      : "bg-gray-800 hover:bg-gray-900"
+                }`}
+              >
+                {bulkConfirmModal.action === "approve"
+                  ? "Confirm Approve"
+                  : bulkConfirmModal.action === "reject"
+                    ? "Confirm Reject"
+                    : "Confirm Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Sub-tabs */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm flex-shrink-0 overflow-hidden mb-3">
         <div className="flex border-b border-gray-200 overflow-x-auto">
@@ -1032,10 +1276,93 @@ const RequestsTab = ({
               </p>
             </div>
           ) : (
-            <div className="flex-1 min-h-0 overflow-auto px-[0.8vw] pb-[0.8vw] pt-0 bg-white">
-              <table className="w-full border-collapse border border-gray-300 bg-white">
+            <>
+              {selectedIds.size > 0 && (
+                <div className="flex-shrink-0 mx-[0.8vw] my-2 flex items-center justify-between bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 z-20">
+                  <div className="flex items-center gap-3">
+                    <span className="text-[0.82vw] font-semibold text-blue-900">
+                      {selectedIds.size} selected
+                    </span>
+                    {filteredRequests.length > paginatedRequests.length &&
+                      !filteredRequests.every((r) => selectedIds.has(r.id)) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedIds(
+                              new Set(filteredRequests.map((r) => r.id))
+                            )
+                          }
+                          className="cursor-pointer text-[0.78vw] font-medium text-blue-700 hover:text-blue-900 underline"
+                        >
+                          Select all {filteredRequests.length} records
+                        </button>
+                      )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={bulkProcessing}
+                      onClick={() => requestBulkAction("approve")}
+                      className="cursor-pointer disabled:opacity-50 inline-flex items-center gap-1 px-3 py-1 rounded-md bg-green-600 hover:bg-green-700 text-white text-[0.78vw] font-medium transition-colors"
+                    >
+                      <CheckCircle className="w-[0.95vw] h-[0.95vw]" />
+                      {bulkProcessing ? "Processing..." : "Approve Selected"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkProcessing}
+                      onClick={() => requestBulkAction("reject")}
+                      className="cursor-pointer disabled:opacity-50 inline-flex items-center gap-1 px-3 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white text-[0.78vw] font-medium transition-colors"
+                    >
+                      <XCircle className="w-[0.95vw] h-[0.95vw]" />
+                      {bulkProcessing ? "Processing..." : "Reject Selected"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkProcessing}
+                      onClick={() => requestBulkAction("delete")}
+                      className="cursor-pointer disabled:opacity-50 inline-flex items-center gap-1 px-3 py-1 rounded-md bg-gray-700 hover:bg-gray-800 text-white text-[0.78vw] font-medium transition-colors"
+                    >
+                      <Trash2 className="w-[0.95vw] h-[0.95vw]" />
+                      {bulkProcessing ? "Processing..." : "Delete Selected"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkProcessing}
+                      onClick={() => setSelectedIds(new Set())}
+                      className="cursor-pointer px-2.5 py-1 rounded-md bg-white border border-gray-300 text-gray-700 hover:bg-gray-100 text-[0.78vw] font-medium transition-colors"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+              )}
+              <div className="flex-1 min-h-0 overflow-auto px-[0.8vw] pb-[0.8vw] pt-0 bg-white">
+                <table className="w-full border-collapse border border-gray-300 bg-white">
                 <thead className="bg-[#E2EBFF] sticky top-0 z-10">
                   <tr>
+                    <th className="px-[0.5vw] py-[0.5vw] text-center border border-gray-300 w-[2.5vw]">
+                      <input
+                        type="checkbox"
+                        className="w-[0.95vw] h-[0.95vw] accent-blue-600 cursor-pointer"
+                        checked={
+                          paginatedRequests.length > 0 &&
+                          paginatedRequests.every((r) => selectedIds.has(r.id))
+                        }
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setSelectedIds((prev) => {
+                            const next = new Set(prev);
+                            paginatedRequests.forEach((r) => {
+                              if (checked) next.add(r.id);
+                              else next.delete(r.id);
+                            });
+                            return next;
+                          });
+                        }}
+                        aria-label="Select all on page"
+                      />
+                    </th>
                     {requestSubTab === "Leave Request" ? (
                       <>
                         <th className="px-[0.7vw] py-[0.5vw] text-center text-[0.9vw] font-medium text-gray-800 border border-gray-300">
@@ -1112,8 +1439,22 @@ const RequestsTab = ({
                   {paginatedRequests.map((req, index) => (
                     <tr
                       key={req.id}
-                      className="hover:bg-gray-50/80 transition-colors bg-white"
+                      className={`hover:bg-gray-50/80 transition-colors ${
+                        selectedIds.has(req.id) ? "bg-blue-50/60" : "bg-white"
+                      }`}
                     >
+                      <td className="px-[0.5vw] py-[0.56vw] border border-gray-300 text-center">
+                        <input
+                          type="checkbox"
+                          className="w-[0.95vw] h-[0.95vw] accent-blue-600 cursor-pointer"
+                          checked={selectedIds.has(req.id)}
+                          onClick={(e) =>
+                            toggleSelectRow(req.id, index, e.shiftKey)
+                          }
+                          onChange={() => {}}
+                          aria-label={`Select request ${req.id}`}
+                        />
+                      </td>
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300 text-center font-medium">
                         {startIndex + index + 1}
                       </td>
@@ -1354,6 +1695,7 @@ const RequestsTab = ({
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
 

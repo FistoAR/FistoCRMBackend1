@@ -935,6 +935,32 @@ router.get("/pending-permissions-summary", async (req, res) => {
   }
 });
 
+// GET /api/attendance/pending-permissions-approvals
+// Returns pending permission requests awaiting approval (grouped by employee)
+router.get("/pending-permissions-approvals", async (req, res) => {
+  let connection;
+  try {
+    connection = await getConnectionWithRetry();
+    const [rows] = await connection.promise().query(
+      `SELECT
+         p.employee_id,
+         MAX(COALESCE(NULLIF(TRIM(e.employee_name), ''), p.employee_id)) AS employee_name,
+         COUNT(*) AS pending_count
+       FROM permission_requests p
+       LEFT JOIN employees_details e ON e.employee_id = p.employee_id
+       WHERE LOWER(TRIM(COALESCE(p.status, 'pending'))) = 'pending'
+       GROUP BY p.employee_id
+       ORDER BY pending_count DESC, employee_name ASC`,
+    );
+    return res.json({ success: true, data: rows || [] });
+  } catch (error) {
+    console.error("GET pending-permissions-approvals error:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  } finally {
+    if (connection) connection.release();
+  }
+});
+
 // GET /api/attendance/pending-permissions/:employeeId
 // Returns late dates (morning_in >= 09:43:00) without a matching permission_requests row
 router.get("/pending-permissions/:employeeId", async (req, res) => {

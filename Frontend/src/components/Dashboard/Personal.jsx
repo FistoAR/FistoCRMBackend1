@@ -1152,7 +1152,21 @@ const TodayTasksCard = ({
           startTime: day.startTime || "",
           endDate: day.endDate || new Date().toISOString().split("T")[0],
           endTime: day.endTime || "",
-          status: "Completed",
+          percentage:
+            typeof day.percentage === "number"
+              ? day.percentage
+              : typeof day.activityDetails?.percentage === "number"
+                ? day.activityDetails.percentage
+                : typeof day.taskDetails?.percentage === "number"
+                  ? day.taskDetails.percentage
+                  : null,
+          status:
+            (day.percentage ?? day.activityDetails?.percentage ?? day.taskDetails?.percentage ?? 0) >= 100
+              ? "Completed"
+              : day.status ||
+                day.activityDetails?.status ||
+                day.taskDetails?.status ||
+                "In Progress",
           reportedAt: day.createdAt || null,
         });
       });
@@ -1768,6 +1782,59 @@ const TodayTasksCard = ({
                 {item.taskName}
               </div>
             )}
+            {!isNone &&
+              (item.type === "dayTask" ||
+                item.type === "activity" ||
+                item.type === "unscheduled") && (
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.4vw",
+                    marginTop: "0.25vw",
+                  }}
+                >
+                  {item.status && (
+                    <span
+                      style={{
+                        fontSize: "0.62vw",
+                        fontWeight: "600",
+                        padding: "0.08vw 0.38vw",
+                        borderRadius: "0.21vw",
+                        backgroundColor:
+                          item.status === "Completed"
+                            ? "#dcfce7"
+                            : item.status === "Hold"
+                              ? "#fef3c7"
+                              : item.status === "Cancelled"
+                                ? "#fee2e2"
+                                : "#dbeafe",
+                        color:
+                          item.status === "Completed"
+                            ? "#166534"
+                            : item.status === "Hold"
+                              ? "#92400e"
+                              : item.status === "Cancelled"
+                                ? "#991b1b"
+                                : "#1e40af",
+                      }}
+                    >
+                      {item.status}
+                    </span>
+                  )}
+                  {typeof item.percentage === "number" && (
+                    <span
+                      style={{
+                        fontSize: "0.65vw",
+                        fontWeight: "600",
+                        color: "#374151",
+                      }}
+                    >
+                      {item.percentage}%
+                    </span>
+                  )}
+                </div>
+              )}
           </div>
         </div>
       );

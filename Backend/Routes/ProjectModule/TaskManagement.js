@@ -863,6 +863,8 @@ router.get("/dashboard", async (req, res) => {
           endDate: task.endDate,
           startTime: task.startTime,
           endTime: task.endTime,
+          status: task.status || "In Progress",
+          percentage: typeof task.percentage === "number" ? task.percentage : 0,
         };
 
         let startDate = task.startDate;
@@ -884,6 +886,8 @@ router.get("/dashboard", async (req, res) => {
             endDate: activity.endDate,
             startTime: activity.startTime,
             endTime: activity.endTime,
+            status: activity.status || task.status || "In Progress",
+            percentage: typeof activity.percentage === "number" ? activity.percentage : 0,
           };
           startDate = activity.startDate;
           endDate = activity.endDate;
@@ -896,6 +900,9 @@ router.get("/dashboard", async (req, res) => {
           projectName = projectsMap.get(task.projectId.toString()) || "";
         }
 
+        const currentStatus = activityDetails ? activityDetails.status : taskDetails.status;
+        const currentPercentage = activityDetails ? activityDetails.percentage : taskDetails.percentage;
+
         return {
           ...day,
           taskDetails,
@@ -905,6 +912,8 @@ router.get("/dashboard", async (req, res) => {
           endDate,
           startTime,
           endTime,
+          status: currentPercentage >= 100 ? "Completed" : (currentStatus || "In Progress"),
+          percentage: currentPercentage,
         };
       })
       .filter(Boolean);

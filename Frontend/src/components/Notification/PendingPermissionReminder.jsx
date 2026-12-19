@@ -42,7 +42,9 @@ const PendingPermissionReminder = () => {
 
   const [pendingDates, setPendingDates] = useState([]);
   const [summaryRows, setSummaryRows] = useState([]);
+  const [approvalRows, setApprovalRows] = useState([]);
   const [open, setOpen] = useState(false);
+  const [approvalOpen, setApprovalOpen] = useState(false);
 
   useEffect(() => {
     if (!employeeId) return;
@@ -62,6 +64,18 @@ const PendingPermissionReminder = () => {
         }
       })
       .catch(() => {});
+
+    if (isSummaryViewer) {
+      fetch(`${API_BASE}/attendance/pending-permissions-approvals`)
+        .then((r) => r.json())
+        .then((json) => {
+          if (!cancelled && json.success && Array.isArray(json.data)) {
+            setApprovalRows(json.data);
+          }
+        })
+        .catch(() => {});
+    }
+
     return () => {
       cancelled = true;
     };
@@ -71,19 +85,77 @@ const PendingPermissionReminder = () => {
     ? summaryRows.reduce((sum, row) => sum + Number(row.pending_count || 0), 0)
     : pendingDates.length;
 
-  if (!employeeId || totalCount === 0) return null;
+  const approvalTotalCount = isSummaryViewer
+    ? approvalRows.reduce((sum, row) => sum + Number(row.pending_count || 0), 0)
+    : 0;
+
+  if (!employeeId || (totalCount === 0 && approvalTotalCount === 0)) return null;
 
   return (
-    <div className="fixed top-[0.85vw] right-[14vw] z-40">
-      <button
-        type="button"
-        onClick={() => setOpen((p) => !p)}
-        title="Pending Permission Requests"
-        className="cursor-pointer focus:outline-none flex items-center gap-[0.35vw] px-[0.75vw] py-[0.35vw] rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-[0.75vw] font-semibold shadow-sm transition-colors"
-      >
-        <Clock className="w-[0.9vw] h-[0.9vw]" />
-        <span>Pending Permission ({totalCount})</span>
-      </button>
+    <div className="fixed top-[0.85vw] right-[14vw] z-40 flex items-center gap-[0.5vw]">
+      {isSummaryViewer && approvalTotalCount > 0 && (
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setApprovalOpen((p) => !p);
+              setOpen(false);
+            }}
+            title="Pending Permission Approvals"
+            className="cursor-pointer focus:outline-none flex items-center gap-[0.35vw] px-[0.75vw] py-[0.35vw] rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-300 text-blue-900 text-[0.75vw] font-semibold shadow-sm transition-colors"
+          >
+            <Clock className="w-[0.9vw] h-[0.9vw]" />
+            <span>Pending Approval ({approvalTotalCount})</span>
+          </button>
+
+          {approvalOpen && (
+            <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-xl border border-gray-200 p-3 z-[999] space-y-2">
+              <div className="flex items-center justify-between border-b border-gray-100 pb-1.5">
+                <span className="text-xs font-semibold text-gray-900">
+                  Pending Permission Approvals
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setApprovalOpen(false)}
+                  className="text-xs text-gray-500 hover:text-gray-800 cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+              <div className="max-h-60 overflow-y-auto space-y-1.5">
+                {approvalRows.map((row) => (
+                  <div
+                    key={row.employee_id}
+                    className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-xs"
+                  >
+                    <span className="font-medium text-gray-900 truncate pr-2">
+                      {row.employee_name || row.employee_id}
+                    </span>
+                    <span className="shrink-0 inline-flex items-center justify-center min-w-[1.5rem] px-2 py-0.5 rounded-full bg-blue-100 text-blue-900 font-semibold text-[11px]">
+                      {row.pending_count}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {totalCount > 0 && (
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setOpen((p) => !p);
+              setApprovalOpen(false);
+            }}
+            title="Pending Permission Requests"
+            className="cursor-pointer focus:outline-none flex items-center gap-[0.35vw] px-[0.75vw] py-[0.35vw] rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-[0.75vw] font-semibold shadow-sm transition-colors"
+          >
+            <Clock className="w-[0.9vw] h-[0.9vw]" />
+            <span>Pending Permission ({totalCount})</span>
+          </button>
 
       {open && isSummaryViewer && (
         <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-xl border border-gray-200 p-3 z-[999] space-y-2">
@@ -163,6 +235,8 @@ const PendingPermissionReminder = () => {
               </div>
             ))}
           </div>
+        </div>
+      )}
         </div>
       )}
     </div>

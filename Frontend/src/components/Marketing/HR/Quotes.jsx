@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useNotification } from "../../NotificationContext";
 import {
   Edit2,
   Trash2,
@@ -187,26 +188,106 @@ const Quotes = () => {
     setIsAddModalOpen(true);
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this quote?")) {
-      return;
+  const { notify } = useNotification();
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [lastSelectedIndex, setLastSelectedIndex] = useState(null);
+  const [deleteConfirm, setDeleteConfirm] = useState({ open: false, ids: [], label: "" });
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const showToast = (message, type = "success") => {
+    notify({
+      title: type === "error" ? "Error" : "Success",
+      message,
+    });
+  };
+
+  const toggleSelect = (id, index = null, shiftKey = false) => {
+    if (shiftKey && lastSelectedIndex !== null && index !== null) {
+      const start = Math.min(lastSelectedIndex, index);
+      const end = Math.max(lastSelectedIndex, index);
+      const rangeIds = paginatedQuotes.slice(start, end + 1).map((q) => q.id);
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...rangeIds])));
+    } else {
+      setSelectedIds((prev) =>
+        prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+      );
     }
+    if (index !== null) {
+      setLastSelectedIndex(index);
+    }
+  };
 
+  const clearSelection = () => {
+    setSelectedIds([]);
+    setLastSelectedIndex(null);
+  };
+
+  const toggleSelectAll = () => {
+    const visibleIds = paginatedQuotes.map((q) => q.id);
+    const allVisibleSelected =
+      visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+    if (allVisibleSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  };
+
+  const handleDelete = (id, title = "") => {
+    setDeleteConfirm({
+      open: true,
+      ids: [id],
+      label: title ? `"${title}"` : "this quote",
+    });
+  };
+
+  const handleBulkDelete = () => {
+    if (selectedIds.length === 0) return;
+    setDeleteConfirm({
+      open: true,
+      ids: [...selectedIds],
+      label: `${selectedIds.length} selected quote${selectedIds.length > 1 ? "s" : ""}`,
+    });
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteConfirm.ids.length) return;
+    setIsDeleting(true);
     try {
-      const response = await fetch(`${API_URL}/quotes/${id}`, {
-        method: "DELETE",
-      });
-      const data = await response.json();
+      const results = await Promise.all(
+        deleteConfirm.ids.map(async (id) => {
+          const response = await fetch(`${API_URL}/quotes/${id}`, {
+            method: "DELETE",
+          });
+          const data = await response.json();
+          return { id, success: Boolean(data.status), message: data.message };
+        })
+      );
 
-      if (data.status) {
+      const deletedIds = results.filter((r) => r.success).map((r) => r.id);
+      const failedCount = results.length - deletedIds.length;
+
+      if (deletedIds.length > 0) {
+        setSelectedIds((prev) => prev.filter((id) => !deletedIds.includes(id)));
         fetchQuotes();
-        alert("Quote deleted successfully");
-      } else {
-        alert(data.message || "Failed to delete quote");
+      }
+      setDeleteConfirm({ open: false, ids: [], label: "" });
+
+      if (failedCount > 0) {
+        showToast(`${deletedIds.length} deleted, ${failedCount} failed to delete.`, "error");
+      } else if (deletedIds.length > 0) {
+        showToast(
+          deletedIds.length > 1
+            ? `${deletedIds.length} quotes deleted successfully!`
+            : "Quote deleted successfully!",
+          "success"
+        );
       }
     } catch (error) {
-      console.error("Error deleting quote:", error);
-      alert("An error occurred while deleting the quote");
+      console.error("Error deleting quote(s):", error);
+      showToast("An error occurred while deleting the quote(s)", "error");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -310,7 +391,7 @@ const Quotes = () => {
       const data = await response.json();
 
       if (data.status) {
-        alert(`${imageUploadType === "employee" ? "Employee" : "Occasion"} image added successfully!`);
+        showToast(`${imageUploadType === "employee" ? "Employee" : "Occasion"} image added successfully!`, "success");
         
         if (imageUploadType === "employee") {
           fetchEmployeeImages();
@@ -384,15 +465,15 @@ const Quotes = () => {
       const data = await response.json();
 
       if (data.status) {
-        alert(editingQuote ? "Quote updated successfully!" : "Quote added successfully!");
+        showToast(editingQuote ? "Quote updated successfully!" : "Quote added successfully!", "success");
         fetchQuotes();
         handleModalClose();
       } else {
-        alert(data.message || "Operation failed");
+        showToast(data.message || "Operation failed", "error");
       }
     } catch (error) {
       console.error("Error:", error);
-      alert(`An error occurred: ${error.message}`);
+      showToast(`An error occurred: ${error.message}`, "error");
     } finally {
       setIsSubmitting(false);
     }
@@ -462,11 +543,46 @@ const Quotes = () => {
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm flex flex-col h-full overflow-hidden">
       {/* Header bar */}
       <div className="flex items-center justify-between p-[0.8vw] h-[10%] flex-shrink-0">
-        <div className="flex items-center gap-[0.5vw]">
-          <span className="font-medium text-[0.95vw] text-gray-800">All Quotes</span>
-          <span className="text-[0.85vw] text-gray-500">({filteredQuotes.length})</span>
+        <div className="flex items-center gap-[0.8vw]">
+          <div className="flex items-center gap-[0.5vw]">
+            <span className="font-medium text-[0.95vw] text-gray-800">All Quotes</span>
+            <span className="text-[0.85vw] text-gray-500">({filteredQuotes.length})</span>
+          </div>
+          {paginatedQuotes.length > 0 && (
+            <label className="flex items-center gap-[0.35vw] text-[0.78vw] text-gray-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={
+                  paginatedQuotes.length > 0 &&
+                  paginatedQuotes.every((q) => selectedIds.includes(q.id))
+                }
+                onChange={toggleSelectAll}
+                className="w-[0.95vw] h-[0.95vw] accent-black cursor-pointer"
+              />
+              Select All
+            </label>
+          )}
         </div>
         <div className="flex items-center gap-[0.5vw]">
+          {selectedIds.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={clearSelection}
+                className="px-[0.8vw] py-[0.4vw] bg-gray-100 text-gray-700 border border-gray-300 rounded-full hover:bg-gray-200 text-[0.78vw] cursor-pointer"
+              >
+                Unselect ({selectedIds.length})
+              </button>
+              <button
+                type="button"
+                onClick={handleBulkDelete}
+                className="px-[0.8vw] py-[0.4vw] bg-red-600 text-white rounded-full hover:bg-red-700 text-[0.78vw] flex items-center justify-center gap-[0.3vw] cursor-pointer"
+              >
+                <Trash2 size={"0.85vw"} />
+                Delete Selected ({selectedIds.length})
+              </button>
+            </>
+          )}
           <input
             type="text"
             placeholder="Search quotes..."
@@ -506,15 +622,33 @@ const Quotes = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[1vw]">
-            {paginatedQuotes.map((q) => (
-              <div key={q.id} className="bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden hover:shadow-lg transition-shadow duration-300">
+            {paginatedQuotes.map((q, idx) => {
+              const isSelected = selectedIds.includes(q.id);
+              return (
+              <div
+                key={q.id}
+                className={`bg-white rounded-xl shadow-md border overflow-hidden hover:shadow-lg transition-shadow duration-300 ${
+                  isSelected ? "border-red-400 ring-2 ring-red-200" : "border-gray-200"
+                }`}
+              >
                 <div className="relative h-[12vw] overflow-hidden">
                   <img
                     src={resolveImageUrl(q.image_url)}
                     alt="Quote"
                     className="w-full h-full object-cover"
                   />
-                  <div className="absolute top-[0.5vw] left-[0.5vw]">
+                  <div className="absolute top-[0.5vw] left-[0.5vw] flex items-center gap-[0.35vw]">
+                    <label
+                      className="flex items-center bg-white/90 backdrop-blur-sm rounded-full p-[0.25vw] cursor-pointer"
+                      title="Select quote (Shift+Click for range)"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={(e) => toggleSelect(q.id, idx, e.nativeEvent?.shiftKey)}
+                        className="w-[0.95vw] h-[0.95vw] accent-red-600 cursor-pointer"
+                      />
+                    </label>
                     <div className="bg-white/90 backdrop-blur-sm rounded-full px-[0.6vw] py-[0.2vw]">
                       <span className="text-[0.75vw] font-medium">{q.occasion || "General"}</span>
                     </div>
@@ -523,7 +657,7 @@ const Quotes = () => {
                     <button onClick={() => handleEdit(q)} className="p-[0.35vw] bg-white/90 backdrop-blur-sm rounded-full hover:bg-white cursor-pointer">
                       <Edit2 size={"0.9vw"} className="text-blue-600" />
                     </button>
-                    <button onClick={() => handleDelete(q.id)} className="p-[0.35vw] bg-white/90 backdrop-blur-sm rounded-full hover:bg-white cursor-pointer">
+                    <button onClick={() => handleDelete(q.id, q.title)} className="p-[0.35vw] bg-white/90 backdrop-blur-sm rounded-full hover:bg-white cursor-pointer">
                       <Trash2 size={"0.9vw"} className="text-red-600" />
                     </button>
                   </div>
@@ -547,7 +681,8 @@ const Quotes = () => {
                   <p className="text-[0.85vw] text-gray-800 font-medium whitespace-pre-wrap line-clamp-4">{q.quote}</p>
                 </div>
               </div>
-            ))}
+            );
+            })}
           </div>
         )}
       </div>
@@ -930,6 +1065,45 @@ const Quotes = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Custom Delete Confirmation Popup */}
+      {deleteConfirm.open && (
+        <div className="fixed inset-0 z-[1000] bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-full max-w-md p-6">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5 text-red-600" />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-base font-semibold text-gray-900">
+                  {deleteConfirm.ids.length > 1 ? "Delete Selected Quotes" : "Delete Quote"}
+                </h3>
+                <p className="text-sm text-gray-600 mt-1">
+                  Are you sure you want to delete {deleteConfirm.label}? This action cannot be undone.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 mt-6">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setDeleteConfirm({ open: false, ids: [], label: "" })}
+                className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 disabled:opacity-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={confirmDelete}
+                className="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+              >
+                {isDeleting ? "Deleting..." : "Delete"}
+              </button>
+            </div>
           </div>
         </div>
       )}
