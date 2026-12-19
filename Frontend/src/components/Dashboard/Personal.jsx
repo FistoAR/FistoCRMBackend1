@@ -1158,9 +1158,11 @@ const TodayTasksCard = ({
               ? day.percentage
               : null,
           status: day.hasReport
-            ? (day.percentage >= 100
+            ? day.status === "Under Review"
+              ? "Under Review"
+              : day.percentage >= 100
                 ? "Completed"
-                : day.status || "In Progress")
+                : day.status || "In Progress"
             : null,
           reportedAt: day.createdAt || null,
         });
@@ -1815,11 +1817,13 @@ const TodayTasksCard = ({
                           backgroundColor:
                             item.status === "Completed"
                               ? "#16a34a"
-                              : item.status === "Hold"
-                                ? "#d97706"
-                                : item.status === "Cancelled"
-                                  ? "#dc2626"
-                                  : "#2563eb",
+                              : item.status === "Under Review"
+                                ? "#111827"
+                                : item.status === "Hold"
+                                  ? "#d97706"
+                                  : item.status === "Cancelled"
+                                    ? "#dc2626"
+                                    : "#2563eb",
                           color: "#ffffff",
                         }}
                       >

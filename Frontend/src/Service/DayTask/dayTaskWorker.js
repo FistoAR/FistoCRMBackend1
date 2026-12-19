@@ -62,12 +62,16 @@ const checkDayTaskStatus = async () => {
 
     const result = await response.json();
     const reports = Array.isArray(result?.data) ? result.data : [];
+    const totalTodayReports =
+      typeof result?.totalTodayReports === "number"
+        ? result.totalTodayReports
+        : reports.length;
 
-    if (reports.length > 0) {
+    if (totalTodayReports > 0) {
       // Task already put today! Notify frontend to stop worker
       self.postMessage({
         type: "DAY_TASK_COMPLETED",
-        count: reports.length,
+        count: totalTodayReports,
       });
       stopTimer();
     } else {

@@ -266,6 +266,7 @@ router.get("/employee/:employeeID", async (req, res) => {
       success: true,
       message: "Day reports fetched successfully",
       data: filteredReports,
+      totalTodayReports: dayReports.length,
     });
   } catch (error) {
     console.error("Error fetching day reports:", error);

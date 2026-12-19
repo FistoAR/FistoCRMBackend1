@@ -837,20 +837,47 @@ router.get("/dashboard", async (req, res) => {
       }
     }
 
-    // 2b. Fetch today's submitted TaskReports for O(1) lookup
-    const todayReports = await TaskReports.find({
-      createdAt: { $gte: todayStart, $lte: todayEnd },
-    })
-      .select("employeeID taskId activityId percentage createdAt")
-      .sort({ createdAt: -1 })
-      .lean();
+    // 2b. Fetch today's submitted TaskReports and TaskReportsReview (100% underReview) for O(1) lookup
+    const [todayReports, todayReviews] = await Promise.all([
+      TaskReports.find({
+        $or: [
+          { createdAt: { $gte: todayStart, $lte: todayEnd } },
+          { updatedAt: { $gte: todayStart, $lte: todayEnd } },
+        ],
+      })
+        .select("employeeID taskId activityId percentage status createdAt updatedAt")
+        .sort({ updatedAt: -1, createdAt: -1 })
+        .lean(),
+      TaskReportsReview.find({
+        status: "underReview",
+        $or: [
+          { createdAt: { $gte: todayStart, $lte: todayEnd } },
+          { updatedAt: { $gte: todayStart, $lte: todayEnd } },
+        ],
+      })
+        .select("employeeID taskId activityId percentage status createdAt updatedAt")
+        .sort({ updatedAt: -1, createdAt: -1 })
+        .lean(),
+    ]);
     const reportMap = new Map();
-    for (const r of todayReports) {
-      const key = `${String(r.employeeID || "")}::${String(r.taskId || "")}::${String(r.activityId || "")}`;
+    const addReportToMap = (r, isReview = false) => {
+      const empKey = String(r.employeeID || "").trim().toLowerCase();
+      const taskKey = String(r.taskId || "").trim();
+      const actKey = String(r.activityId || "").trim();
+      const entry = isReview ? { ...r, status: "Under Review" } : r;
+      const key = `${empKey}::${taskKey}::${actKey}`;
       if (!reportMap.has(key)) {
-        reportMap.set(key, r);
+        reportMap.set(key, entry);
       }
-    }
+      if (!actKey) {
+        const taskOnlyKey = `${empKey}::${taskKey}`;
+        if (!reportMap.has(taskOnlyKey)) {
+          reportMap.set(taskOnlyKey, entry);
+        }
+      }
+    };
+    for (const r of todayReviews) addReportToMap(r, true);
+    for (const r of todayReports) addReportToMap(r, false);
 
     // 3. Fast O(1) enrichment of today's day reports
     const enrichedDayTask = dayTask
@@ -916,8 +943,13 @@ router.get("/dashboard", async (req, res) => {
         }
 
         const currentStatus = activityDetails ? activityDetails.status : taskDetails.status;
-        const reportKey = `${String(day.employeeID || "")}::${String(day.taskId || "")}::${String(day.activityId || "")}`;
-        const submittedReport = reportMap.get(reportKey);
+        const empKey = String(day.employeeID || "").trim().toLowerCase();
+        const taskKey = String(day.taskId || "").trim();
+        const actKey = String(day.activityId || "").trim();
+        const reportKey = `${empKey}::${taskKey}::${actKey}`;
+        const submittedReport =
+          reportMap.get(reportKey) ||
+          (!actKey ? reportMap.get(`${empKey}::${taskKey}`) : null);
         const hasReport = Boolean(submittedReport);
         const reportPercentage = hasReport
           ? (typeof submittedReport.percentage === "number" ? submittedReport.percentage : 0)
@@ -934,7 +966,7 @@ router.get("/dashboard", async (req, res) => {
           endTime,
           hasReport,
           status: hasReport
-            ? (reportPercentage >= 100 ? "Completed" : (currentStatus || "In Progress"))
+            ? (submittedReport.status || (reportPercentage >= 100 ? "Completed" : (currentStatus || "In Progress")))
             : null,
           percentage: reportPercentage,
         };

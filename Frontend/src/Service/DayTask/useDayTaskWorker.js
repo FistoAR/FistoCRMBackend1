@@ -171,6 +171,10 @@ export default function useDayTaskWorker(notify) {
       const reportsRes = await fetch(`${API_URL}/dayReport/employee/${encodeURIComponent(employeeId)}`);
       const reportsData = await reportsRes.json();
       const reports = Array.isArray(reportsData?.data) ? reportsData.data : [];
+      const totalTodayReports =
+        typeof reportsData?.totalTodayReports === "number"
+          ? reportsData.totalTodayReports
+          : reports.length;
 
       sessionStorage.setItem(sessionKey, "true");
 
@@ -178,7 +182,7 @@ export default function useDayTaskWorker(notify) {
         // SCENARIO A: No tasks present for today -> Show popup context modal
         setNoTaskModalOpen(true);
         window.dispatchEvent(new CustomEvent("day-task-status-changed", { detail: { hasUnstarted: false } }));
-      } else if (reports.length === 0) {
+      } else if (totalTodayReports === 0) {
         // SCENARIO B: Tasks present, but none put yet -> Highlight indication + notify + sound + desktop notification
         setHasUnstartedTask(true);
         window.dispatchEvent(new CustomEvent("day-task-status-changed", { detail: { hasUnstarted: true } }));
