@@ -1152,21 +1152,16 @@ const TodayTasksCard = ({
           startTime: day.startTime || "",
           endDate: day.endDate || new Date().toISOString().split("T")[0],
           endTime: day.endTime || "",
+          hasReport: Boolean(day.hasReport),
           percentage:
-            typeof day.percentage === "number"
+            day.hasReport && typeof day.percentage === "number"
               ? day.percentage
-              : typeof day.activityDetails?.percentage === "number"
-                ? day.activityDetails.percentage
-                : typeof day.taskDetails?.percentage === "number"
-                  ? day.taskDetails.percentage
-                  : null,
-          status:
-            (day.percentage ?? day.activityDetails?.percentage ?? day.taskDetails?.percentage ?? 0) >= 100
-              ? "Completed"
-              : day.status ||
-                day.activityDetails?.status ||
-                day.taskDetails?.status ||
-                "In Progress",
+              : null,
+          status: day.hasReport
+            ? (day.percentage >= 100
+                ? "Completed"
+                : day.status || "In Progress")
+            : null,
           reportedAt: day.createdAt || null,
         });
       });
@@ -1737,104 +1732,103 @@ const TodayTasksCard = ({
                 </span>
               )}
             </div>
-            {!isNone && item.projectName && (
-              <div
-                style={{
-                  fontSize: "0.67vw",
-                  color: "#6B7280",
-                  marginBottom: "0.1vw",
-                }}
-              >
-                <strong>Project: </strong>
-                {item.projectName}
-              </div>
-            )}
-            {item.isActivity && item.activityName ? (
-              <>
-                <div
-                  style={{
-                    fontSize: "0.72vw",
-                    color: "#374151",
-                    marginBottom: "0.1vw",
-                  }}
-                >
-                  <strong>Task:</strong> {item.taskName}
-                </div>
-                <div
-                  style={{
-                    fontSize: "0.72vw",
-                    color: "#374151",
-                    marginBottom: "0.1vw",
-                  }}
-                >
-                  <strong>Activity:</strong> {item.activityName}
-                </div>
-              </>
-            ) : (
-              <div
-                style={{
-                  fontSize: "0.72vw",
-                  color: isNone ? "#9CA3AF" : "#374151",
-                  marginBottom: "0.1vw",
-                }}
-              >
-                {!isNone && <strong>Task: </strong>}
-                {item.taskName}
-              </div>
-            )}
-            {!isNone &&
-              (item.type === "dayTask" ||
-                item.type === "activity" ||
-                item.type === "unscheduled") && (
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.4vw",
-                    marginTop: "0.25vw",
-                  }}
-                >
-                  {item.status && (
-                    <span
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "0.5vw" }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                {!isNone && item.projectName && (
+                  <div
+                    style={{
+                      fontSize: "0.67vw",
+                      color: "#6B7280",
+                      marginBottom: "0.1vw",
+                    }}
+                  >
+                    <strong>Project: </strong>
+                    {item.projectName}
+                  </div>
+                )}
+                {item.isActivity && item.activityName ? (
+                  <>
+                    <div
                       style={{
-                        fontSize: "0.62vw",
-                        fontWeight: "600",
-                        padding: "0.08vw 0.38vw",
-                        borderRadius: "0.21vw",
-                        backgroundColor:
-                          item.status === "Completed"
-                            ? "#dcfce7"
-                            : item.status === "Hold"
-                              ? "#fef3c7"
-                              : item.status === "Cancelled"
-                                ? "#fee2e2"
-                                : "#dbeafe",
-                        color:
-                          item.status === "Completed"
-                            ? "#166534"
-                            : item.status === "Hold"
-                              ? "#92400e"
-                              : item.status === "Cancelled"
-                                ? "#991b1b"
-                                : "#1e40af",
-                      }}
-                    >
-                      {item.status}
-                    </span>
-                  )}
-                  {typeof item.percentage === "number" && (
-                    <span
-                      style={{
-                        fontSize: "0.65vw",
-                        fontWeight: "600",
+                        fontSize: "0.72vw",
                         color: "#374151",
+                        marginBottom: "0.1vw",
                       }}
                     >
-                      {item.percentage}%
-                    </span>
-                  )}
-                </div>
-              )}
+                      <strong>Task:</strong> {item.taskName}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: "0.72vw",
+                        color: "#374151",
+                        marginBottom: "0.1vw",
+                      }}
+                    >
+                      <strong>Activity:</strong> {item.activityName}
+                    </div>
+                  </>
+                ) : (
+                  <div
+                    style={{
+                      fontSize: "0.72vw",
+                      color: isNone ? "#9CA3AF" : "#374151",
+                      marginBottom: "0.1vw",
+                    }}
+                  >
+                    {!isNone && <strong>Task: </strong>}
+                    {item.taskName}
+                  </div>
+                )}
+              </div>
+              {!isNone &&
+                (item.type === "dayTask" ||
+                  item.type === "activity") &&
+                item.hasReport && (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "flex-end",
+                      gap: "0.2vw",
+                      flexShrink: 0,
+                    }}
+                  >
+                    {typeof item.percentage === "number" && (
+                      <span
+                        style={{
+                          fontSize: "0.65vw",
+                          fontWeight: "600",
+                          color: "#374151",
+                        }}
+                      >
+                        {item.percentage}%
+                      </span>
+                    )}
+                    {item.status && (
+                      <span
+                        style={{
+                          fontSize: "0.62vw",
+                          fontWeight: "600",
+                          padding: "0.08vw 0.38vw",
+                          borderRadius: "0.21vw",
+                          whiteSpace: "nowrap",
+                          backgroundColor:
+                            item.status === "Completed"
+                              ? "#16a34a"
+                              : item.status === "Hold"
+                                ? "#d97706"
+                                : item.status === "Cancelled"
+                                  ? "#dc2626"
+                                  : "#2563eb",
+                          color: "#ffffff",
+                        }}
+                      >
+                        {item.status}
+                      </span>
+                    )}
+                  </div>
+                )}
+            </div>
           </div>
         </div>
       );

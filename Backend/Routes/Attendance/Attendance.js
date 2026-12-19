@@ -909,7 +909,7 @@ router.get("/pending-permissions-summary", async (req, res) => {
       `SELECT
          a.employee_id,
          MAX(COALESCE(NULLIF(TRIM(e.employee_name), ''), a.employee_name)) AS employee_name,
-         LEAST(COUNT(*), 30) AS pending_count
+         COUNT(*) AS pending_count
        FROM attendance a
        INNER JOIN employees_details e ON e.employee_id = a.employee_id
        WHERE a.morning_in IS NOT NULL
@@ -982,8 +982,7 @@ router.get("/pending-permissions/:employeeId", async (req, res) => {
            WHERE p.employee_id = a.employee_id
              AND DATE(p.permission_date) = DATE(a.login_date)
          )
-       ORDER BY a.login_date DESC
-       LIMIT 30`,
+       ORDER BY a.login_date DESC`,
       [employeeId],
     );
     return res.json({ success: true, data: rows || [] });

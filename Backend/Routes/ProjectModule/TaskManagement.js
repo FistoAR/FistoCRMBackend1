@@ -837,6 +837,21 @@ router.get("/dashboard", async (req, res) => {
       }
     }
 
+    // 2b. Fetch today's submitted TaskReports for O(1) lookup
+    const todayReports = await TaskReports.find({
+      createdAt: { $gte: todayStart, $lte: todayEnd },
+    })
+      .select("employeeID taskId activityId percentage createdAt")
+      .sort({ createdAt: -1 })
+      .lean();
+    const reportMap = new Map();
+    for (const r of todayReports) {
+      const key = `${String(r.employeeID || "")}::${String(r.taskId || "")}::${String(r.activityId || "")}`;
+      if (!reportMap.has(key)) {
+        reportMap.set(key, r);
+      }
+    }
+
     // 3. Fast O(1) enrichment of today's day reports
     const enrichedDayTask = dayTask
       .map((day) => {
@@ -901,7 +916,12 @@ router.get("/dashboard", async (req, res) => {
         }
 
         const currentStatus = activityDetails ? activityDetails.status : taskDetails.status;
-        const currentPercentage = activityDetails ? activityDetails.percentage : taskDetails.percentage;
+        const reportKey = `${String(day.employeeID || "")}::${String(day.taskId || "")}::${String(day.activityId || "")}`;
+        const submittedReport = reportMap.get(reportKey);
+        const hasReport = Boolean(submittedReport);
+        const reportPercentage = hasReport
+          ? (typeof submittedReport.percentage === "number" ? submittedReport.percentage : 0)
+          : null;
 
         return {
           ...day,
@@ -912,8 +932,11 @@ router.get("/dashboard", async (req, res) => {
           endDate,
           startTime,
           endTime,
-          status: currentPercentage >= 100 ? "Completed" : (currentStatus || "In Progress"),
-          percentage: currentPercentage,
+          hasReport,
+          status: hasReport
+            ? (reportPercentage >= 100 ? "Completed" : (currentStatus || "In Progress"))
+            : null,
+          percentage: reportPercentage,
         };
       })
       .filter(Boolean);
