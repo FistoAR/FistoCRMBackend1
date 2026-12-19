@@ -284,14 +284,8 @@ router.get("/my-permissions", (req, res) => {
         // Designation default row: use is_allowed column as the base
         isAllowed = r.is_allowed === 1;
       } else {
-        // Individual-grant row: base is 'restricted for designation' (is_allowed=0 means not for everyone)
-        // But if a specific employee is queried AND their ID is in employee_id → they have access
-        if (searchVal && rowEmpIds.includes(searchVal)) {
-          isAllowed = true; // individual grant for this employee
-        } else {
-          // No employee queried or employee not in this row → designation-level base (is_allowed)
-          isAllowed = r.is_allowed === 1;
-        }
+        // Individual-grant row: ONLY applies to employees listed in employee_id
+        isAllowed = Boolean(searchVal && rowEmpIds.includes(searchVal));
       }
 
       // Keep the most permissive value if path appears in multiple rows
