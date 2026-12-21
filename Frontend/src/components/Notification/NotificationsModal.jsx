@@ -1609,14 +1609,20 @@ export default function NotificationsModal({
     }, 300);
   };
 
-  // Handle clear all with animation
+  // Handle clear all with animation (only clears items not accepted or rejected)
   const handleClearAll = () => {
+    const clearable = filteredNotifications.filter((n) => {
+      const s = getNotificationStatus(n);
+      return s !== "approved" && s !== "rejected";
+    });
+    if (clearable.length === 0) return;
+
     setClearingAll(true);
-    const allIds = new Set(filteredNotifications.map((n) => n.id));
-    setDeletingIds(allIds);
+    const clearIds = new Set(clearable.map((n) => n.id));
+    setDeletingIds(clearIds);
 
     setTimeout(() => {
-      onClearAll();
+      clearable.forEach((n) => onClear(n.id));
       setDeletingIds(new Set());
       setClearingAll(false);
     }, 300);
@@ -1758,13 +1764,9 @@ export default function NotificationsModal({
               isChecked={showOnlyUnread}
               onToggle={() => setShowOnlyUnread(!showOnlyUnread)}
             />
-            {!hideClear &&
-              notifications.some((n) => {
-                const s = getNotificationStatus(n);
-                return s === "approved" || s === "rejected";
-              }) && (
-                <button
-                  onClick={handleClearAll}
+            {!hideClear && notifications.length > 0 && (
+              <button
+                onClick={handleClearAll}
                   disabled={clearingAll}
                   className="text-[0.85vw] text-blue-600 hover:text-blue-800 font-medium disabled:opacity-50"
                 >
