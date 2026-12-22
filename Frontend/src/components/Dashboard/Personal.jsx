@@ -1534,10 +1534,25 @@ const TodayTasksCard = ({
           </div>
         )}
         {item.endDate && (
-          <div>
+          <div style={{ marginBottom: item.reportedAt ? "4px" : "0" }}>
             <strong style={{ color: "#9CA3AF" }}>End: </strong>
             {item.endDate}
             {item.endTime && ` • ${formatTime12h(item.endTime)}`}
+          </div>
+        )}
+        {item.reportedAt && (
+          <div>
+            <strong style={{ color: "#9CA3AF" }}>Reported: </strong>
+            {new Date(item.reportedAt).toLocaleDateString("en-GB", {
+              timeZone: "Asia/Kolkata",
+            })}
+            {" • "}
+            {new Date(item.reportedAt).toLocaleTimeString("en-US", {
+              timeZone: "Asia/Kolkata",
+              hour: "numeric",
+              minute: "2-digit",
+              hour12: true,
+            })}
           </div>
         )}
       </div>,
@@ -1713,7 +1728,7 @@ const TodayTasksCard = ({
                 </button>
               )}
 
-              {!isCardHovered && !isNone && item.reportedAt && (
+              {!isNone && item.reportedAt && (
                 <span
                   style={{
                     marginLeft: "auto",
@@ -1727,6 +1742,7 @@ const TodayTasksCard = ({
                   }}
                 >
                   {new Date(item.reportedAt).toLocaleTimeString("en-US", {
+                    timeZone: "Asia/Kolkata",
                     hour: "numeric",
                     minute: "2-digit",
                     hour12: true,
