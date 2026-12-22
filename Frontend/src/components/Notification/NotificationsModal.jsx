@@ -1609,8 +1609,21 @@ export default function NotificationsModal({
     }, 300);
   };
 
-  // Handle clear all with animation (only clears items not accepted or rejected)
+  // Handle clear all with animation (delegates to onClearAll when provided)
   const handleClearAll = () => {
+    if (typeof onClearAll === "function") {
+      setClearingAll(true);
+      const targetIds = new Set(filteredNotifications.map((n) => n.id));
+      setDeletingIds(targetIds);
+
+      setTimeout(() => {
+        onClearAll();
+        setDeletingIds(new Set());
+        setClearingAll(false);
+      }, 300);
+      return;
+    }
+
     const clearable = filteredNotifications.filter((n) => {
       const s = getNotificationStatus(n);
       return s !== "approved" && s !== "rejected";

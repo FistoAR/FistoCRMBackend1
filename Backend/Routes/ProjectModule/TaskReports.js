@@ -228,8 +228,11 @@ router.get("/", async (req, res) => {
         progress: report.percentage,
         status: report.status,
         outcome: report.outcome,
-        date: new Date(report.createdAt).toLocaleDateString("en-GB"),
+        date: new Date(report.createdAt).toLocaleDateString("en-GB", {
+          timeZone: "Asia/Kolkata",
+        }),
         time: new Date(report.createdAt).toLocaleTimeString("en-US", {
+          timeZone: "Asia/Kolkata",
           hour: "2-digit",
           minute: "2-digit",
           hour12: true,
