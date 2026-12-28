@@ -333,6 +333,26 @@ const Projects = () => {
     return startDate > currentDate;
   };
 
+  const getEffectiveEndDate = (project) => {
+    if (project?.correctionDate && project.correctionDate.length > 0) {
+      const latestCorrection =
+        project.correctionDate[project.correctionDate.length - 1];
+      if (latestCorrection?.date) {
+        try {
+          if (latestCorrection.time) {
+            const cdDateObj = new Date(latestCorrection.date);
+            const datePart = cdDateObj.toISOString().split("T")[0];
+            return new Date(`${datePart}T${latestCorrection.time}`);
+          }
+          return new Date(latestCorrection.date);
+        } catch (e) {
+          return new Date(latestCorrection.date);
+        }
+      }
+    }
+    return project?.endDate ? new Date(project.endDate) : null;
+  };
+
   const getProjectStatus = (project) => {
     const today = ["Canceled", "Hold"].includes(project.status)
       ? new Date(
@@ -340,23 +360,7 @@ const Projects = () => {
         ) || new Date()
       : new Date();
 
-    let effectiveEndDate = new Date(project.endDate);
-
-    if (project.correctionDate && project.correctionDate.length > 0) {
-      const latestCorrection =
-        project.correctionDate[project.correctionDate.length - 1];
-      try {
-        if (latestCorrection.time) {
-          const cdDateObj = new Date(latestCorrection.date);
-          const datePart = cdDateObj.toISOString().split("T")[0];
-          effectiveEndDate = new Date(`${datePart}T${latestCorrection.time}`);
-        } else {
-          effectiveEndDate = new Date(latestCorrection.date);
-        }
-      } catch (e) {
-        effectiveEndDate = new Date(latestCorrection.date);
-      }
-    }
+    const effectiveEndDate = getEffectiveEndDate(project) || new Date(project.endDate);
 
     let actualStatus;
 
@@ -444,20 +448,20 @@ const Projects = () => {
     }
 
     if (filterToDate) {
-      filteredProjects = filteredProjects.filter(
-        (project) =>
-          project.startDate &&
-          new Date(project.endDate) <= new Date(filterToDate),
-      );
+      filteredProjects = filteredProjects.filter((project) => {
+        const effEnd = getEffectiveEndDate(project);
+        return project.startDate && effEnd && effEnd <= new Date(filterToDate);
+      });
     }
 
     if (filterEndDate) {
-      filteredProjects = filteredProjects.filter(
-        (project) =>
-          project.endDate &&
-          new Date(project.endDate).toDateString() ===
-            new Date(filterEndDate).toDateString(),
-      );
+      filteredProjects = filteredProjects.filter((project) => {
+        const effEnd = getEffectiveEndDate(project);
+        return (
+          effEnd &&
+          effEnd.toDateString() === new Date(filterEndDate).toDateString()
+        );
+      });
     }
 
     if (projectStatus) {
@@ -553,12 +557,13 @@ const Projects = () => {
     }
 
     if (filterEndDate) {
-      filteredProjects = filteredProjects.filter(
-        (project) =>
-          project.endDate &&
-          new Date(project.endDate).toDateString() ===
-            new Date(filterEndDate).toDateString(),
-      );
+      filteredProjects = filteredProjects.filter((project) => {
+        const effEnd = getEffectiveEndDate(project);
+        return (
+          effEnd &&
+          effEnd.toDateString() === new Date(filterEndDate).toDateString()
+        );
+      });
     }
 
     return filteredProjects;
@@ -1448,8 +1453,20 @@ const Projects = () => {
                                           <td className="px-[0.7vw] py-[0.6vw] text-[0.8vw] text-gray-600 border border-gray-300">
                                             {formatDate(project.startDate)}
                                           </td>
-                                          <td className="px-[0.7vw] py-[0.6vw] text-[0.8vw] text-gray-600 border border-gray-300">
-                                            {formatDate(project.endDate)}
+                                          <td
+                                            className="px-[0.7vw] py-[0.6vw] text-[0.8vw] text-gray-600 border border-gray-300"
+                                            title={
+                                              project.latestReportDate
+                                                ? `Planned/Correction End Date: ${formatDate(getEffectiveEndDate(project))}`
+                                                : project.correctionDate?.length > 0
+                                                  ? `Original End Date: ${formatDate(project.endDate)}`
+                                                  : undefined
+                                            }
+                                          >
+                                            {formatDate(
+                                              project.latestReportDate ||
+                                                getEffectiveEndDate(project),
+                                            )}
                                           </td>
                                         </>
                                       ) : (
