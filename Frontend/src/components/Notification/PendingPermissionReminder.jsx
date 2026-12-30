@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Clock } from "lucide-react";
+import { Clock, X, Calendar, ArrowRight, Users, CheckCircle2 } from "lucide-react";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL;
 
@@ -20,8 +20,16 @@ const formatAMPM = (timeStr) => {
   return `${String(h12).padStart(2, "0")}:${mStr || "00"} ${ampm}`;
 };
 
+const getInitials = (name) => {
+  if (!name) return "?";
+  const parts = String(name).trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+};
+
 const PendingPermissionReminder = () => {
   const navigate = useNavigate();
+  const containerRef = useRef(null);
   const rawUser = sessionStorage.getItem("user") || localStorage.getItem("user");
   const userObj = rawUser ? JSON.parse(rawUser) : null;
   const employeeId = userObj?.userName || "";
@@ -88,6 +96,19 @@ const PendingPermissionReminder = () => {
     };
   }, [employeeId, isSummaryViewer]);
 
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+        setApprovalOpen(false);
+      }
+    };
+    if (open || approvalOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [open, approvalOpen]);
+
   const totalCount = isSummaryViewer
     ? summaryRows.reduce((sum, row) => sum + Number(row.pending_count || 0), 0)
     : pendingDates.length;
@@ -99,7 +120,10 @@ const PendingPermissionReminder = () => {
   if (!employeeId || (totalCount === 0 && approvalTotalCount === 0)) return null;
 
   return (
-    <div className="fixed top-[0.85vw] right-[14vw] z-40 flex items-center gap-[0.5vw]">
+    <div
+      ref={containerRef}
+      className="fixed top-[0.85vw] right-[14vw] z-40 flex items-center gap-[0.5vw]"
+    >
       {isSummaryViewer && approvalTotalCount > 0 && (
         <div className="relative">
           <button
@@ -109,40 +133,59 @@ const PendingPermissionReminder = () => {
               setOpen(false);
             }}
             title="Pending Permission Approvals"
-            className="cursor-pointer focus:outline-none flex items-center gap-[0.35vw] px-[0.75vw] py-[0.35vw] rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-300 text-blue-900 text-[0.75vw] font-semibold shadow-sm transition-colors"
+            className="cursor-pointer focus:outline-none flex items-center gap-[0.35vw] px-[0.8vw] py-[0.35vw] rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 text-[0.75vw] font-semibold shadow-sm transition-all"
           >
-            <Clock className="w-[0.9vw] h-[0.9vw]" />
+            <CheckCircle2 className="w-[0.9vw] h-[0.9vw] text-blue-600" />
             <span>Pending Approval ({approvalTotalCount})</span>
           </button>
 
           {approvalOpen && (
-            <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-xl border border-gray-200 p-3 z-[999] space-y-2">
-              <div className="flex items-center justify-between border-b border-gray-100 pb-1.5">
-                <span className="text-xs font-semibold text-gray-900">
-                  Pending Permission Approvals
-                </span>
+            <div className="absolute right-0 mt-2.5 w-96 bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden z-[999]">
+              <div className="flex items-center justify-between px-4 py-3.5 bg-blue-50/70 border-b border-blue-100">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                    <CheckCircle2 className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-900 leading-tight">
+                      Pending Approvals
+                    </h3>
+                    <p className="text-xs text-gray-600 mt-0.5">
+                      {approvalRows.length} {approvalRows.length === 1 ? "employee" : "employees"} · {approvalTotalCount} total
+                    </p>
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => setApprovalOpen(false)}
-                  className="text-xs text-gray-500 hover:text-gray-800 cursor-pointer"
+                  aria-label="Close"
+                  className="p-1.5 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-blue-100/70 transition-colors cursor-pointer"
                 >
-                  Close
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="max-h-60 overflow-y-auto space-y-1.5">
-                {approvalRows.map((row) => (
-                  <div
-                    key={row.employee_id}
-                    className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-xs"
-                  >
-                    <span className="font-medium text-gray-900 truncate pr-2">
-                      {row.employee_name || row.employee_id}
-                    </span>
-                    <span className="shrink-0 inline-flex items-center justify-center min-w-[1.5rem] px-2 py-0.5 rounded-full bg-blue-100 text-blue-900 font-semibold text-[11px]">
-                      {row.pending_count}
-                    </span>
-                  </div>
-                ))}
+              <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
+                {approvalRows.map((row) => {
+                  const displayName = row.employee_name || row.employee_id;
+                  return (
+                    <div
+                      key={row.employee_id}
+                      className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-blue-50/40 transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-bold shrink-0">
+                          {getInitials(displayName)}
+                        </div>
+                        <span className="text-sm font-medium text-gray-900 truncate">
+                          {displayName}
+                        </span>
+                      </div>
+                      <span className="shrink-0 inline-flex items-center justify-center min-w-[2rem] h-7 px-2.5 rounded-full bg-blue-100 text-blue-800 font-bold text-xs">
+                        {row.pending_count}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -158,92 +201,129 @@ const PendingPermissionReminder = () => {
               setApprovalOpen(false);
             }}
             title="Pending Permission Requests"
-            className="cursor-pointer focus:outline-none flex items-center gap-[0.35vw] px-[0.75vw] py-[0.35vw] rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-[0.75vw] font-semibold shadow-sm transition-colors"
+            className="cursor-pointer focus:outline-none flex items-center gap-[0.35vw] px-[0.8vw] py-[0.35vw] rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-300/80 text-amber-900 text-[0.75vw] font-semibold shadow-sm transition-all"
           >
-            <Clock className="w-[0.9vw] h-[0.9vw]" />
+            <Clock className="w-[0.9vw] h-[0.9vw] text-amber-600" />
             <span>Pending Permission ({totalCount})</span>
           </button>
 
-      {open && isSummaryViewer && (
-        <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-xl border border-gray-200 p-3 z-[999] space-y-2">
-          <div className="flex items-center justify-between border-b border-gray-100 pb-1.5">
-            <span className="text-xs font-semibold text-gray-900">
-              Pending Permissions by Employee
-            </span>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="text-xs text-gray-500 hover:text-gray-800 cursor-pointer"
-            >
-              Close
-            </button>
-          </div>
-          <div className="max-h-60 overflow-y-auto space-y-1.5">
-            {summaryRows.map((row) => (
-              <div
-                key={row.employee_id}
-                className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-xs"
-              >
-                <span className="font-medium text-gray-900 truncate pr-2">
-                  {row.employee_name || row.employee_id}
-                </span>
-                <span className="shrink-0 inline-flex items-center justify-center min-w-[1.5rem] px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-semibold text-[11px]">
-                  {row.pending_count}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {open && !isSummaryViewer && (
-        <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-xl border border-gray-200 p-3 z-[999] space-y-2">
-          <div className="flex items-center justify-between border-b border-gray-100 pb-1.5">
-            <span className="text-xs font-semibold text-gray-900">
-              Late Arrivals Missing Permission
-            </span>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="text-xs text-gray-500 hover:text-gray-800 cursor-pointer"
-            >
-              Close
-            </button>
-          </div>
-          <div className="max-h-56 overflow-y-auto space-y-1.5">
-            {pendingDates.map((item) => (
-              <div
-                key={item.login_date}
-                className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-xs"
-              >
-                <div>
-                  <div className="font-semibold text-gray-900">
-                    {formatDDMMYYYY(item.login_date)}
+          {open && isSummaryViewer && (
+            <div className="absolute right-0 mt-2.5 w-96 bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden z-[999]">
+              <div className="flex items-center justify-between px-4 py-3.5 bg-amber-50/70 border-b border-amber-100">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                    <Users className="w-5 h-5" />
                   </div>
-                  <div className="text-gray-600">
-                    In: {formatAMPM(item.morning_in)}
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-900 leading-tight">
+                      Pending Permissions
+                    </h3>
+                    <p className="text-xs text-gray-600 mt-0.5">
+                      {summaryRows.length} {summaryRows.length === 1 ? "employee" : "employees"} · {totalCount} pending
+                    </p>
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    setOpen(false);
-                    const toTime = String(item.morning_in || "").slice(0, 5);
-                    navigate(
-                      `/employeeRequest?tab=permission&date=${encodeURIComponent(
-                        item.login_date,
-                      )}&from=09:30&to=${encodeURIComponent(toTime)}`,
-                    );
-                  }}
-                  className="cursor-pointer px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-[11px] font-medium"
+                  onClick={() => setOpen(false)}
+                  aria-label="Close"
+                  className="p-1.5 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-amber-100/70 transition-colors cursor-pointer"
                 >
-                  Submit
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-            ))}
-          </div>
-        </div>
-      )}
+              <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
+                {summaryRows.map((row) => {
+                  const displayName = row.employee_name || row.employee_id;
+                  return (
+                    <div
+                      key={row.employee_id}
+                      className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-amber-50/40 transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center text-xs font-bold shrink-0">
+                          {getInitials(displayName)}
+                        </div>
+                        <span className="text-sm font-medium text-gray-900 truncate">
+                          {displayName}
+                        </span>
+                      </div>
+                      <span className="shrink-0 inline-flex items-center justify-center min-w-[2rem] h-7 px-2.5 rounded-full bg-amber-100 text-amber-900 font-bold text-xs">
+                        {row.pending_count}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {open && !isSummaryViewer && (
+            <div className="absolute right-0 mt-2.5 w-96 bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden z-[999]">
+              <div className="flex items-center justify-between px-4 py-3.5 bg-amber-50/70 border-b border-amber-100">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                    <Clock className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-900 leading-tight">
+                      Late Arrivals
+                    </h3>
+                    <p className="text-xs text-gray-600 mt-0.5">
+                      {totalCount} {totalCount === 1 ? "date needs" : "dates need"} permission
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label="Close"
+                  className="p-1.5 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-amber-100/70 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
+                {pendingDates.map((item) => (
+                  <div
+                    key={item.login_date}
+                    className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50 transition-colors"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                        <Calendar className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-gray-900 leading-tight">
+                          {formatDDMMYYYY(item.login_date)}
+                        </div>
+                        <div className="flex items-center gap-1.5 text-xs text-gray-600 mt-1">
+                          <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          <span>Check-in: <span className="font-medium text-gray-800">{formatAMPM(item.morning_in)}</span></span>
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpen(false);
+                        const toTime = String(item.morning_in || "").slice(0, 5);
+                        navigate(
+                          `/employeeRequest?tab=permission&date=${encodeURIComponent(
+                            item.login_date,
+                          )}&from=09:30&to=${encodeURIComponent(toTime)}`,
+                        );
+                      }}
+                      className="shrink-0 inline-flex items-center gap-1.5 cursor-pointer px-3.5 py-2 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white rounded-lg text-xs font-semibold shadow-sm transition-all"
+                    >
+                      <span>Submit</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
