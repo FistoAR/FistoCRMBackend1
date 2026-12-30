@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import axios from "axios";
 import API_BASE_URL from "../config/api";
 
@@ -383,16 +383,21 @@ export default function Sidebar() {
     return () => window.removeEventListener("day-task-status-changed", handleDayTaskStatus);
   }, []);
 
+  const navTimeoutRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (navTimeoutRef.current) clearTimeout(navTimeoutRef.current);
+    };
+  }, []);
+
   const toggleGroup = (group) => {
     const isOpening = isCollapsed || !openGroups[group];
     const groupItems = sortedAndGroupedMenu[group] || [];
 
-    // If opening, navigate to the first tab if available
-    if (isOpening && groupItems.length > 0) {
-      const firstTabPath = groupItems[0]?.path;
-      if (firstTabPath && pathname !== firstTabPath) {
-        navigate(firstTabPath);
-      }
+    if (navTimeoutRef.current) {
+      clearTimeout(navTimeoutRef.current);
+      navTimeoutRef.current = null;
     }
 
     if (isCollapsed) {
@@ -410,6 +415,16 @@ export default function Sidebar() {
         hr: group === "hr" ? !openGroups.hr : false,
         management: group === "management" ? !openGroups.management : false,
       });
+    }
+
+    // Defer navigation until the dropdown reveal animation completes
+    if (isOpening && groupItems.length > 0) {
+      const firstTabPath = groupItems[0]?.path;
+      if (firstTabPath && pathname !== firstTabPath) {
+        navTimeoutRef.current = setTimeout(() => {
+          navigate(firstTabPath);
+        }, 320);
+      }
     }
   };
 
@@ -832,24 +847,45 @@ export default function Sidebar() {
               onHover={handleLinkHover}
             />
 
-            {openGroups.management && !isCollapsed && (
+            {!isCollapsed && (
               <div
-                className={`p-1.5 bg-slate-200/20 border border-t-0 ${
-                  isManagementActive ? "border-slate-300/60" : "border-slate-200"
-                } rounded-b-2xl rounded-t-none space-y-1 shadow-inner/5`}
+                className={`grid transition-all duration-300 ease-out ${
+                  openGroups.management
+                    ? "grid-rows-[1fr] opacity-100"
+                    : "grid-rows-[0fr] opacity-0 pointer-events-none"
+                }`}
               >
-                {sortedAndGroupedMenu.management.map((item, idx) => (
-                  <SidebarLink
-                    key={idx}
-                    to={item.path}
-                    icon={item.icon}
-                    label={getDisplayLabel(item.label)}
-                    isSub
-                    subIndex={idx + 1}
-                    isCollapsed={isCollapsed}
-                    onHover={handleLinkHover}
-                  />
-                ))}
+                <div className="overflow-hidden">
+                  <div
+                    className={`p-1.5 bg-slate-200/20 border border-t-0 ${
+                      isManagementActive ? "border-slate-300/60" : "border-slate-200"
+                    } rounded-b-2xl rounded-t-none space-y-1 shadow-inner/5`}
+                  >
+                    {sortedAndGroupedMenu.management.map((item, idx) => (
+                      <div
+                        key={idx}
+                        style={{
+                          transitionDelay: openGroups.management ? `${80 + idx * 90}ms` : "0ms",
+                        }}
+                        className={`transition-all duration-500 ease-out origin-left ${
+                          openGroups.management
+                            ? "translate-x-0 translate-y-0 scale-100 opacity-100"
+                            : "-translate-x-4 -translate-y-1 scale-95 opacity-0"
+                        }`}
+                      >
+                        <SidebarLink
+                          to={item.path}
+                          icon={item.icon}
+                          label={getDisplayLabel(item.label)}
+                          isSub
+                          subIndex={idx + 1}
+                          isCollapsed={isCollapsed}
+                          onHover={handleLinkHover}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
           </div>
@@ -869,24 +905,45 @@ export default function Sidebar() {
               onHover={handleLinkHover}
             />
 
-            {openGroups.marketing && !isCollapsed && (
+            {!isCollapsed && (
               <div
-                className={`p-1.5 bg-slate-200/20 border border-t-0 ${
-                  isMarketingActive ? "border-slate-300/60" : "border-slate-200"
-                } rounded-b-2xl rounded-t-none space-y-1 shadow-inner/5`}
+                className={`grid transition-all duration-300 ease-out ${
+                  openGroups.marketing
+                    ? "grid-rows-[1fr] opacity-100"
+                    : "grid-rows-[0fr] opacity-0 pointer-events-none"
+                }`}
               >
-                {sortedAndGroupedMenu.marketing.map((item, idx) => (
-                  <SidebarLink
-                    key={idx}
-                    to={item.path}
-                    icon={item.icon}
-                    label={getDisplayLabel(item.label)}
-                    isSub
-                    subIndex={idx + 1}
-                    isCollapsed={isCollapsed}
-                    onHover={handleLinkHover}
-                  />
-                ))}
+                <div className="overflow-hidden">
+                  <div
+                    className={`p-1.5 bg-slate-200/20 border border-t-0 ${
+                      isMarketingActive ? "border-slate-300/60" : "border-slate-200"
+                    } rounded-b-2xl rounded-t-none space-y-1 shadow-inner/5`}
+                  >
+                    {sortedAndGroupedMenu.marketing.map((item, idx) => (
+                      <div
+                        key={idx}
+                        style={{
+                          transitionDelay: openGroups.marketing ? `${80 + idx * 90}ms` : "0ms",
+                        }}
+                        className={`transition-all duration-500 ease-out origin-left ${
+                          openGroups.marketing
+                            ? "translate-x-0 translate-y-0 scale-100 opacity-100"
+                            : "-translate-x-4 -translate-y-1 scale-95 opacity-0"
+                        }`}
+                      >
+                        <SidebarLink
+                          to={item.path}
+                          icon={item.icon}
+                          label={getDisplayLabel(item.label)}
+                          isSub
+                          subIndex={idx + 1}
+                          isCollapsed={isCollapsed}
+                          onHover={handleLinkHover}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
           </div>
@@ -907,24 +964,45 @@ export default function Sidebar() {
               hasAlert={hasUnstartedDayTask}
             />
 
-            {openGroups.projects && !isCollapsed && (
+            {!isCollapsed && (
               <div
-                className={`p-1.5 bg-slate-200/20 border border-t-0 ${
-                  isProjectsActive ? "border-slate-300/60" : "border-slate-200"
-                } rounded-b-2xl rounded-t-none space-y-1 shadow-inner/5`}
+                className={`grid transition-all duration-300 ease-out ${
+                  openGroups.projects
+                    ? "grid-rows-[1fr] opacity-100"
+                    : "grid-rows-[0fr] opacity-0 pointer-events-none"
+                }`}
               >
-                {sortedAndGroupedMenu.projects.map((item, idx) => (
-                  <SidebarLink
-                    key={idx}
-                    to={item.path}
-                    icon={item.icon}
-                    label={getDisplayLabel(item.label)}
-                    isSub
-                    subIndex={idx + 1}
-                    isCollapsed={isCollapsed}
-                    onHover={handleLinkHover}
-                  />
-                ))}
+                <div className="overflow-hidden">
+                  <div
+                    className={`p-1.5 bg-slate-200/20 border border-t-0 ${
+                      isProjectsActive ? "border-slate-300/60" : "border-slate-200"
+                    } rounded-b-2xl rounded-t-none space-y-1 shadow-inner/5`}
+                  >
+                    {sortedAndGroupedMenu.projects.map((item, idx) => (
+                      <div
+                        key={idx}
+                        style={{
+                          transitionDelay: openGroups.projects ? `${80 + idx * 90}ms` : "0ms",
+                        }}
+                        className={`transition-all duration-500 ease-out origin-left ${
+                          openGroups.projects
+                            ? "translate-x-0 translate-y-0 scale-100 opacity-100"
+                            : "-translate-x-4 -translate-y-1 scale-95 opacity-0"
+                        }`}
+                      >
+                        <SidebarLink
+                          to={item.path}
+                          icon={item.icon}
+                          label={getDisplayLabel(item.label)}
+                          isSub
+                          subIndex={idx + 1}
+                          isCollapsed={isCollapsed}
+                          onHover={handleLinkHover}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
           </div>
@@ -944,24 +1022,45 @@ export default function Sidebar() {
               onHover={handleLinkHover}
             />
 
-            {openGroups.hr && !isCollapsed && (
+            {!isCollapsed && (
               <div
-                className={`p-1.5 bg-slate-200/20 border border-t-0 ${
-                  isHRActive ? "border-slate-300/60" : "border-slate-200"
-                } rounded-b-2xl rounded-t-none space-y-1 shadow-inner/5`}
+                className={`grid transition-all duration-300 ease-out ${
+                  openGroups.hr
+                    ? "grid-rows-[1fr] opacity-100"
+                    : "grid-rows-[0fr] opacity-0 pointer-events-none"
+                }`}
               >
-                {sortedAndGroupedMenu.hr.map((item, idx) => (
-                  <SidebarLink
-                    key={idx}
-                    to={item.path}
-                    icon={item.icon}
-                    label={getDisplayLabel(item.label)}
-                    isSub
-                    subIndex={idx + 1}
-                    isCollapsed={isCollapsed}
-                    onHover={handleLinkHover}
-                  />
-                ))}
+                <div className="overflow-hidden">
+                  <div
+                    className={`p-1.5 bg-slate-200/20 border border-t-0 ${
+                      isHRActive ? "border-slate-300/60" : "border-slate-200"
+                    } rounded-b-2xl rounded-t-none space-y-1 shadow-inner/5`}
+                  >
+                    {sortedAndGroupedMenu.hr.map((item, idx) => (
+                      <div
+                        key={idx}
+                        style={{
+                          transitionDelay: openGroups.hr ? `${80 + idx * 90}ms` : "0ms",
+                        }}
+                        className={`transition-all duration-500 ease-out origin-left ${
+                          openGroups.hr
+                            ? "translate-x-0 translate-y-0 scale-100 opacity-100"
+                            : "-translate-x-4 -translate-y-1 scale-95 opacity-0"
+                        }`}
+                      >
+                        <SidebarLink
+                          to={item.path}
+                          icon={item.icon}
+                          label={getDisplayLabel(item.label)}
+                          isSub
+                          subIndex={idx + 1}
+                          isCollapsed={isCollapsed}
+                          onHover={handleLinkHover}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
           </div>

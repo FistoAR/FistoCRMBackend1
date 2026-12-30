@@ -9,6 +9,7 @@ import {
   Calendar,
   AlertTriangle,
   Trash2,
+  Search,
 } from "lucide-react";
 import { useConfirm } from "../ConfirmContext";
 
@@ -23,10 +24,31 @@ const EmployeeRequest = () => {
   const employeeId = userData.userName || userData.employee_id || userData.employeeId || "";
   const designation = (userData.designation || "").toLowerCase();
   const isPHorSBU = designation.includes("project head") || designation.includes("sbu");
+  const isTeamHead = Boolean(
+    userData.team_head === 1 ||
+    userData.team_head === true ||
+    userData.team_head === "1" ||
+    userData.teamHead === 1 ||
+    userData.teamHead === true ||
+    userData.teamHead === "1",
+  );
 
   const [mainTab, setMainTab] = useState("applyLeave");
   const [subTab, setSubTab] = useState("leave");
   const [searchParams] = useSearchParams();
+
+  const [leaveSearch, setLeaveSearch] = useState("");
+  const [leaveStatusFilter, setLeaveStatusFilter] = useState("all");
+  const [leaveTypeFilter, setLeaveTypeFilter] = useState("all");
+  const [leaveFromDate, setLeaveFromDate] = useState("");
+  const [leaveToDate, setLeaveToDate] = useState("");
+  const [leaveEmpFilter, setLeaveEmpFilter] = useState(employeeId);
+
+  const [permSearch, setPermSearch] = useState("");
+  const [permStatusFilter, setPermStatusFilter] = useState("all");
+  const [permFromDate, setPermFromDate] = useState("");
+  const [permToDate, setPermToDate] = useState("");
+  const [permEmpFilter, setPermEmpFilter] = useState(employeeId);
 
   useEffect(() => {
     if (searchParams.get("tab") === "permission") {
@@ -107,12 +129,35 @@ const EmployeeRequest = () => {
     }
     setLoadingHistory(true);
     try {
+      let teamMemberIds = null;
+      if (isTeamHead && designation) {
+        try {
+          const empRes = await fetch(`${API_BASE_URL}/hr/employees`);
+          const empData = await empRes.json();
+          const empList = empData.employees || empData.data || [];
+          teamMemberIds = new Set(
+            empList
+              .filter(
+                (emp) =>
+                  String(emp.designation || "").trim().toLowerCase() === designation,
+              )
+              .map((emp) => emp.employee_id),
+          );
+          teamMemberIds.add(employeeId);
+        } catch {
+          teamMemberIds = new Set([employeeId]);
+        }
+      }
+
       if (subTab === "leaveHistory") {
         const response = await fetch(`${API_BASE_URL}/hr/leave-requests`);
         const data = await response.json();
         if (data.success) {
           const userRequests = data.requests.filter((req) => {
-            if (req.employee_id !== employeeId) return false;
+            if (!isTeamHead && req.employee_id !== employeeId) return false;
+            if (isTeamHead && teamMemberIds && !teamMemberIds.has(req.employee_id)) {
+              return false;
+            }
             const reason = String(req.reason || "").toLowerCase();
             return !reason.includes("marked as leave by team");
           });
@@ -124,7 +169,10 @@ const EmployeeRequest = () => {
         const data = await response.json();
         if (data.success) {
           const userRequests = data.requests.filter((req) => {
-            if (req.employee_id !== employeeId) return false;
+            if (!isTeamHead && req.employee_id !== employeeId) return false;
+            if (isTeamHead && teamMemberIds && !teamMemberIds.has(req.employee_id)) {
+              return false;
+            }
             const reason = String(req.reason || "").toLowerCase();
             return !reason.includes("marked as leave by team");
           });
@@ -626,19 +674,146 @@ const EmployeeRequest = () => {
   };
 
   const renderLeaveHistory = () => {
-    const currentData = leaveHistory.slice((currentPage - 1) * RECORDS_PER_PAGE, currentPage * RECORDS_PER_PAGE);
+    const leaveTypes = Array.from(
+      new Set(leaveHistory.map((r) => r.leave_type).filter(Boolean)),
+    );
+    const leaveEmployees = Array.from(
+      new Map(
+        leaveHistory
+          .filter((r) => r.employee_id && r.employee_id !== employeeId)
+          .map((r) => [r.employee_id, r.employee_name || r.employee_id]),
+      ).entries(),
+    );
+    const filteredLeave = leaveHistory.filter((req) => {
+      if (isTeamHead && leaveEmpFilter !== "all" && req.employee_id !== leaveEmpFilter) {
+        return false;
+      }
+      const q = leaveSearch.trim().toLowerCase();
+      if (q) {
+        const matchesSearch =
+          (req.reason || "").toLowerCase().includes(q) ||
+          (req.leave_type || "").toLowerCase().includes(q) ||
+          (req.employee_name || "").toLowerCase().includes(q);
+        if (!matchesSearch) return false;
+      }
+      if (leaveTypeFilter !== "all" && req.leave_type !== leaveTypeFilter) {
+        return false;
+      }
+      if (leaveStatusFilter !== "all") {
+        const finalLabel = getFinalStatus(req).label.toLowerCase();
+        if (!finalLabel.includes(leaveStatusFilter)) return false;
+      }
+      const reqFrom = String(req.from_date || "").slice(0, 10);
+      if (leaveFromDate && reqFrom < leaveFromDate) return false;
+      if (leaveToDate && reqFrom > leaveToDate) return false;
+      return true;
+    });
+    const hasLeaveFilters =
+      leaveSearch ||
+      leaveStatusFilter !== "all" ||
+      leaveTypeFilter !== "all" ||
+      leaveFromDate ||
+      leaveToDate ||
+      (isTeamHead && leaveEmpFilter !== employeeId);
+    const currentData = filteredLeave.slice((currentPage - 1) * RECORDS_PER_PAGE, currentPage * RECORDS_PER_PAGE);
     return (
       <div className="flex flex-col h-full">
+        <div className="flex flex-wrap items-center gap-[0.6vw] mb-[0.75vw]">
+          {isTeamHead && (
+            <select
+              value={leaveEmpFilter}
+              onChange={(e) => { setLeaveEmpFilter(e.target.value); setCurrentPage(1); }}
+              className="px-[0.6vw] py-[0.38vw] text-[0.82vw] border border-gray-300 rounded-lg bg-white font-medium text-gray-800 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+            >
+              <option value={employeeId}>My Requests</option>
+              <option value="all">All Team Members</option>
+              {leaveEmployees.map(([id, name]) => (
+                <option key={id} value={id}>{name}</option>
+              ))}
+            </select>
+          )}
+          <div className="relative flex-1 min-w-[14vw] max-w-[20vw]">
+            <Search className="w-[0.9vw] h-[0.9vw] text-gray-400 absolute left-[0.6vw] top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Search reason or leave type..."
+              value={leaveSearch}
+              onChange={(e) => { setLeaveSearch(e.target.value); setCurrentPage(1); }}
+              className="w-full pl-[2vw] pr-[0.7vw] py-[0.38vw] text-[0.82vw] border border-gray-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+          <select
+            value={leaveTypeFilter}
+            onChange={(e) => { setLeaveTypeFilter(e.target.value); setCurrentPage(1); }}
+            className="px-[0.6vw] py-[0.38vw] text-[0.82vw] border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+          >
+            <option value="all">All Types</option>
+            {leaveTypes.map((t) => (
+              <option key={t} value={t}>{t}</option>
+            ))}
+          </select>
+          <select
+            value={leaveStatusFilter}
+            onChange={(e) => { setLeaveStatusFilter(e.target.value); setCurrentPage(1); }}
+            className="px-[0.6vw] py-[0.38vw] text-[0.82vw] border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+          >
+            <option value="all">All Status</option>
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+          </select>
+          <div className="flex items-center gap-[0.4vw]">
+            <label className="text-[0.78vw] text-gray-600">From:</label>
+            <input
+              type="date"
+              value={leaveFromDate}
+              onChange={(e) => {
+                const v = e.target.value;
+                setLeaveFromDate(v);
+                if (leaveToDate && v && leaveToDate < v) setLeaveToDate("");
+                setCurrentPage(1);
+              }}
+              className="px-[0.5vw] py-[0.35vw] text-[0.8vw] border border-gray-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+            <label className="text-[0.78vw] text-gray-600">To:</label>
+            <input
+              type="date"
+              value={leaveToDate}
+              min={leaveFromDate || undefined}
+              disabled={!leaveFromDate}
+              onChange={(e) => { setLeaveToDate(e.target.value); setCurrentPage(1); }}
+              className="px-[0.5vw] py-[0.35vw] text-[0.8vw] border border-gray-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
+            />
+          </div>
+          {hasLeaveFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setLeaveSearch("");
+                setLeaveStatusFilter("all");
+                setLeaveTypeFilter("all");
+                setLeaveFromDate("");
+                setLeaveToDate("");
+                setCurrentPage(1);
+              }}
+              className="flex items-center gap-[0.25vw] px-[0.65vw] py-[0.38vw] text-[0.8vw] text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg cursor-pointer transition-colors"
+            >
+              <X className="w-[0.85vw] h-[0.85vw]" /> Clear
+            </button>
+          )}
+        </div>
         <div className="flex-1 min-h-0">
           {loadingHistory ? (
             <div className="flex items-center justify-center h-full min-h-[400px]">
               <div className="animate-spin rounded-full h-[2vw] w-[2vw] border-b-2 border-blue-600"></div>
             </div>
-          ) : leaveHistory.length === 0 ? (
+          ) : filteredLeave.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full min-h-[400px] text-gray-500">
               <Calendar className="w-[5vw] h-[5vw] mb-[1vw] text-gray-300" />
               <p className="text-[1.1vw] font-medium mb-[0.5vw]">No leave history found</p>
-              <p className="text-[1vw] text-gray-400">Your leave requests will appear here</p>
+              <p className="text-[1vw] text-gray-400">
+                {hasLeaveFilters ? "Try adjusting your filters" : "Your leave requests will appear here"}
+              </p>
             </div>
           ) : (
             <div className="h-full border border-gray-300 rounded-xl overflow-auto">
@@ -646,10 +821,10 @@ const EmployeeRequest = () => {
                 <thead className="bg-[#E2EBFF] sticky top-0">
                   <tr>
                     {(isPHorSBU 
-                      ? ["S.NO","Leave Type","From","To","Duration","Reason","By Management","Final Status","Submitted On","Action"]
-                      : ["S.NO","Leave Type","From","To","Duration","Reason","By Project Head","By Management","Final Status","Submitted On","Action"]
+                      ? ["S.NO", ...(isTeamHead && leaveEmpFilter !== employeeId ? ["Employee"] : []),"Leave Type","From","To","Duration","Reason","By Management","Final Status","Submitted On","Action"]
+                      : ["S.NO", ...(isTeamHead && leaveEmpFilter !== employeeId ? ["Employee"] : []),"Leave Type","From","To","Duration","Reason","By Project Head","By Management","Final Status","Submitted On","Action"]
                     ).map((h) => (
-                      <th key={h} className="px-[0.7vw] py-[0.5vw] text-center text-[0.9vw] font-medium text-gray-800 border border-gray-300">{h}</th>
+                      <th key={h} className="px-[0.7vw] py-[0.5vw] text-center text-[0.9vw] font-medium text-gray-800 border border-gray-300 whitespace-nowrap">{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -657,6 +832,9 @@ const EmployeeRequest = () => {
                   {currentData.map((req, index) => (
                     <tr key={req.id} className="hover:bg-gray-50 transition-colors">
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-900 border border-gray-300 text-center">{(currentPage - 1) * RECORDS_PER_PAGE + index + 1}</td>
+                      {isTeamHead && leaveEmpFilter !== employeeId && (
+                        <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] font-medium text-gray-900 border border-gray-300 whitespace-nowrap">{req.employee_name || req.employee_id}</td>
+                      )}
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300">{req.leave_type}</td>
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300">{formatDate(req.from_date)}</td>
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300">{formatDate(req.to_date)}</td>
@@ -671,7 +849,7 @@ const EmployeeRequest = () => {
                         {req.management_status ? renderStatusBadge(req.management_status) : <span className="text-[0.8vw] text-gray-400">Pending</span>}
                       </td>
                       <td className="px-[0.7vw] py-[0.56vw] border border-gray-300 text-center">
-                        {(() => { const s = getFinalStatus(req); return <span className={`px-[0.8vw] py-[0.3vw] rounded-full text-[0.75vw] font-medium ${s.color}`}>{s.label}</span>; })()}
+                        {(() => { const s = getFinalStatus(req); return <span className={`inline-block whitespace-nowrap px-[0.8vw] py-[0.3vw] rounded-full text-[0.75vw] font-medium ${s.color}`}>{s.label}</span>; })()}
                       </td>
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300 text-center">{formatDateTime(req.created_at)}</td>
                       <td className="px-[0.7vw] py-[0.56vw] border border-gray-300 text-center">
@@ -695,12 +873,13 @@ const EmployeeRequest = () => {
             </div>
           )}
         </div>
-        {!loadingHistory && leaveHistory.length > 0 && renderPagination(leaveHistory.length)}
+        {!loadingHistory && filteredLeave.length > 0 && renderPagination(filteredLeave.length)}
       </div>
     );
   };
 
   const canDeleteRequest = (req) => {
+    if (req.employee_id !== employeeId) return false;
     return ![req.status, req.management_status, req.team_head_status].some((s) =>
       ["approved", "rejected"].includes(String(s || "").trim().toLowerCase()),
     );
@@ -741,27 +920,136 @@ const EmployeeRequest = () => {
   };
 
   const renderPermissionHistory = () => {
-    const currentData = permissionHistory.slice((currentPage - 1) * RECORDS_PER_PAGE, currentPage * RECORDS_PER_PAGE);
+    const permEmployees = Array.from(
+      new Map(
+        permissionHistory
+          .filter((r) => r.employee_id && r.employee_id !== employeeId)
+          .map((r) => [r.employee_id, r.employee_name || r.employee_id]),
+      ).entries(),
+    );
+    const filteredPerm = permissionHistory.filter((req) => {
+      if (isTeamHead && permEmpFilter !== "all" && req.employee_id !== permEmpFilter) {
+        return false;
+      }
+      const q = permSearch.trim().toLowerCase();
+      if (q) {
+        const matchesSearch =
+          (req.reason || "").toLowerCase().includes(q) ||
+          (req.approved_by || "").toLowerCase().includes(q) ||
+          (req.employee_name || "").toLowerCase().includes(q);
+        if (!matchesSearch) return false;
+      }
+      if (permStatusFilter !== "all") {
+        const statusStr = String(req.status || "pending").toLowerCase();
+        if (!statusStr.includes(permStatusFilter)) return false;
+      }
+      const reqDate = String(req.permission_date || "").slice(0, 10);
+      if (permFromDate && reqDate < permFromDate) return false;
+      if (permToDate && reqDate > permToDate) return false;
+      return true;
+    });
+    const hasPermFilters =
+      permSearch ||
+      permStatusFilter !== "all" ||
+      permFromDate ||
+      permToDate ||
+      (isTeamHead && permEmpFilter !== employeeId);
+    const currentData = filteredPerm.slice((currentPage - 1) * RECORDS_PER_PAGE, currentPage * RECORDS_PER_PAGE);
     return (
       <div className="flex flex-col h-full">
+        <div className="flex flex-wrap items-center gap-[0.6vw] mb-[0.75vw]">
+          {isTeamHead && (
+            <select
+              value={permEmpFilter}
+              onChange={(e) => { setPermEmpFilter(e.target.value); setCurrentPage(1); }}
+              className="px-[0.6vw] py-[0.38vw] text-[0.82vw] border border-gray-300 rounded-lg bg-white font-medium text-gray-800 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+            >
+              <option value={employeeId}>My Requests</option>
+              <option value="all">All Team Members</option>
+              {permEmployees.map(([id, name]) => (
+                <option key={id} value={id}>{name}</option>
+              ))}
+            </select>
+          )}
+          <div className="relative flex-1 min-w-[14vw] max-w-[20vw]">
+            <Search className="w-[0.9vw] h-[0.9vw] text-gray-400 absolute left-[0.6vw] top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Search reason or approver..."
+              value={permSearch}
+              onChange={(e) => { setPermSearch(e.target.value); setCurrentPage(1); }}
+              className="w-full pl-[2vw] pr-[0.7vw] py-[0.38vw] text-[0.82vw] border border-gray-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+          <select
+            value={permStatusFilter}
+            onChange={(e) => { setPermStatusFilter(e.target.value); setCurrentPage(1); }}
+            className="px-[0.6vw] py-[0.38vw] text-[0.82vw] border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+          >
+            <option value="all">All Status</option>
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+          </select>
+          <div className="flex items-center gap-[0.4vw]">
+            <label className="text-[0.78vw] text-gray-600">From:</label>
+            <input
+              type="date"
+              value={permFromDate}
+              onChange={(e) => {
+                const v = e.target.value;
+                setPermFromDate(v);
+                if (permToDate && v && permToDate < v) setPermToDate("");
+                setCurrentPage(1);
+              }}
+              className="px-[0.5vw] py-[0.35vw] text-[0.8vw] border border-gray-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+            <label className="text-[0.78vw] text-gray-600">To:</label>
+            <input
+              type="date"
+              value={permToDate}
+              min={permFromDate || undefined}
+              disabled={!permFromDate}
+              onChange={(e) => { setPermToDate(e.target.value); setCurrentPage(1); }}
+              className="px-[0.5vw] py-[0.35vw] text-[0.8vw] border border-gray-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100 disabled:cursor-not-allowed"
+            />
+          </div>
+          {hasPermFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setPermSearch("");
+                setPermStatusFilter("all");
+                setPermFromDate("");
+                setPermToDate("");
+                setCurrentPage(1);
+              }}
+              className="flex items-center gap-[0.25vw] px-[0.65vw] py-[0.38vw] text-[0.8vw] text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg cursor-pointer transition-colors"
+            >
+              <X className="w-[0.85vw] h-[0.85vw]" /> Clear
+            </button>
+          )}
+        </div>
         <div className="flex-1 min-h-0">
           {loadingHistory ? (
             <div className="flex items-center justify-center h-full min-h-[400px]">
               <div className="animate-spin rounded-full h-[2vw] w-[2vw] border-b-2 border-blue-600"></div>
             </div>
-          ) : permissionHistory.length === 0 ? (
+          ) : filteredPerm.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full min-h-[400px] text-gray-500">
               <Calendar className="w-[5vw] h-[5vw] mb-[1vw] text-gray-300" />
               <p className="text-[1.1vw] font-medium mb-[0.5vw]">No permission history found</p>
-              <p className="text-[1vw] text-gray-400">Your permission requests will appear here</p>
+              <p className="text-[1vw] text-gray-400">
+                {hasPermFilters ? "Try adjusting your filters" : "Your permission requests will appear here"}
+              </p>
             </div>
           ) : (
             <div className="h-full border border-gray-300 rounded-xl overflow-auto">
               <table className="w-full border-collapse border border-gray-300">
                 <thead className="bg-[#E2EBFF] sticky top-0">
                   <tr>
-                    {["S.NO","Date","From","To","Duration","Reason","Status","Approved By","Submitted On","Action"].map((h) => (
-                      <th key={h} className="px-[0.7vw] py-[0.5vw] text-center text-[0.9vw] font-medium text-gray-800 border border-gray-300">{h}</th>
+                    {["S.NO", ...(isTeamHead && permEmpFilter !== employeeId ? ["Employee"] : []),"Date","From","To","Duration","Reason","Status","Approved By","Submitted On","Action"].map((h) => (
+                      <th key={h} className="px-[0.7vw] py-[0.5vw] text-center text-[0.9vw] font-medium text-gray-800 border border-gray-300 whitespace-nowrap">{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -769,6 +1057,9 @@ const EmployeeRequest = () => {
                   {currentData.map((req, index) => (
                     <tr key={req.id} className="hover:bg-gray-50 transition-colors">
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-900 border border-gray-300 text-center">{(currentPage - 1) * RECORDS_PER_PAGE + index + 1}</td>
+                      {isTeamHead && permEmpFilter !== employeeId && (
+                        <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] font-medium text-gray-900 border border-gray-300 whitespace-nowrap">{req.employee_name || req.employee_id}</td>
+                      )}
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300">{formatDate(req.permission_date)}</td>
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300">{req.from_time}</td>
                       <td className="px-[0.7vw] py-[0.56vw] text-[0.86vw] text-gray-600 border border-gray-300">{req.to_time}</td>
@@ -798,7 +1089,7 @@ const EmployeeRequest = () => {
             </div>
           )}
         </div>
-        {!loadingHistory && permissionHistory.length > 0 && renderPagination(permissionHistory.length)}
+        {!loadingHistory && filteredPerm.length > 0 && renderPagination(filteredPerm.length)}
       </div>
     );
   };

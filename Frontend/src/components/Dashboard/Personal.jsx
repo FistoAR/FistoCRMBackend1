@@ -1587,7 +1587,7 @@ const TodayTasksCard = ({
         </div>
       );
 
-    return todaysWorkItems.map((item) => {
+    return todaysWorkItems.map((item, idx) => {
       const showAvatar = item.avatar && !imageErrors[item.id];
       const isHov = tooltipItem?.id === item.id;
       const isLeave = item.type === "leave";
@@ -1601,6 +1601,7 @@ const TodayTasksCard = ({
       return (
         <div
           key={item.id}
+          className="task-card-reveal"
           style={{
             display: "flex",
             alignItems: "flex-start",
@@ -1611,6 +1612,7 @@ const TodayTasksCard = ({
             backgroundColor: isCardHovered ? "#F9FAFB" : isHov ? "#F9FAFB" : "transparent",
             transition: "background-color 0.2s ease",
             opacity: item.type === "noTask" ? 0.6 : 1,
+            animationDelay: `${Math.min(idx, 10) * 55}ms`,
           }}
           onMouseEnter={() => {
             setHoveredCardId(item.id);
@@ -1624,41 +1626,38 @@ const TodayTasksCard = ({
             setTooltipItem(null);
           }}
         >
-          {showAvatar ? (
+          <div
+            style={{
+              position: "relative",
+              width: "2.08vw",
+              height: "2.08vw",
+              borderRadius: "50%",
+              flexShrink: 0,
+              overflow: "hidden",
+              opacity: isLowerOpacity ? 0.6 : 1,
+            }}
+            className="bg-blue-500 flex items-center justify-center text-white font-semibold"
+          >
+            <span style={{ fontSize: "0.73vw" }}>{item.initials}</span>
+            {showAvatar && (
               <img
                 src={item.avatar}
                 alt={item.employeeName}
-                loading="lazy"
+                decoding="async"
                 style={{
-                  width: "2.08vw",
-                  height: "2.08vw",
-                  borderRadius: "50%",
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
                   objectFit: "cover",
-                  flexShrink: 0,
-                  opacity: isLowerOpacity ? 0.6 : 1,
+                  borderRadius: "50%",
                 }}
-                onError={() => setImageErrors((p) => ({ ...p, [item.id]: true }))}
+                onError={(e) => {
+                  e.currentTarget.style.display = "none";
+                }}
               />
-          ) : (
-            <div
-              style={{
-                width: "2.08vw",
-                height: "2.08vw",
-                borderRadius: "50%",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "white",
-                fontWeight: "600",
-                fontSize: "0.73vw",
-                flexShrink: 0,
-                opacity: isLowerOpacity ? 0.6 : 1,
-              }}
-              className="bg-blue-500"
-            >
-              {item.initials}
-            </div>
-          )}
+            )}
+          </div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div
               style={{
@@ -2113,7 +2112,8 @@ const TodayTasksCard = ({
             return (
               <div
                 key={item.id || index}
-                className="flex items-start gap-[0.6vw] p-[0.6vw] border-b border-gray-100 last:border-b-0 hover:bg-gray-50/80 transition-colors group"
+                style={{ animationDelay: `${Math.min(index, 10) * 55}ms` }}
+                className="task-card-reveal flex items-start gap-[0.6vw] p-[0.6vw] border-b border-gray-100 last:border-b-0 hover:bg-gray-50/80 transition-colors group"
               >
                 {avatarUrl && !imageErrors[`deadline_${item.id}`] ? (
                   <img
@@ -2489,7 +2489,24 @@ const TodayTasksCard = ({
       </div>
 
       {/* List Container */}
+      <style>{`
+        @keyframes taskCardReveal {
+          from {
+            opacity: 0;
+            transform: translateX(-16px);
+          }
+          to {
+            opacity: 1;
+            transform: translateX(0);
+          }
+        }
+        .task-card-reveal {
+          animation: taskCardReveal 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+          will-change: transform, opacity;
+        }
+      `}</style>
       <div
+        key={activeTaskTab}
         style={{ borderRadius: "0 0 0.42vw 0.42vw" }}
         className="overflow-y-auto custom-scroll flex-1 min-h-0 bg-white text-gray-700"
       >

@@ -915,8 +915,8 @@ router.get("/pending-permissions-summary", async (req, res) => {
        WHERE a.morning_in IS NOT NULL
          AND a.morning_in >= '09:43:00'
          AND (a.morning_out IS NULL OR a.morning_in != a.morning_out)
-         AND DATE(a.login_date) >= '2026-02-01'
-         AND DATE(a.login_date) <= CURDATE()
+         AND DATE(CONVERT_TZ(a.login_date, '+00:00', '+05:30')) >= '2026-02-01'
+         AND DATE(CONVERT_TZ(a.login_date, '+00:00', '+05:30')) <= DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30'))
          AND LOWER(TRIM(COALESCE(e.working_status, ''))) = 'active'
          AND LOWER(TRIM(COALESCE(e.designation, ''))) NOT LIKE '%admin%'
          AND LOWER(TRIM(COALESCE(e.designation, ''))) NOT LIKE '%sbu%'
@@ -924,12 +924,12 @@ router.get("/pending-permissions-summary", async (req, res) => {
          AND NOT EXISTS (
            SELECT 1 FROM permission_requests p
            WHERE p.employee_id = a.employee_id
-             AND DATE(p.permission_date) = DATE(a.login_date)
+             AND DATE(p.permission_date) = DATE(CONVERT_TZ(a.login_date, '+00:00', '+05:30'))
          )
          AND NOT EXISTS (
            SELECT 1 FROM leave_requests l
            WHERE l.employee_id = a.employee_id
-             AND DATE(a.login_date) BETWEEN DATE(l.from_date) AND COALESCE(DATE(l.to_date), DATE(l.from_date))
+             AND DATE(CONVERT_TZ(a.login_date, '+00:00', '+05:30')) BETWEEN DATE(l.from_date) AND COALESCE(DATE(l.to_date), DATE(l.from_date))
              AND LOWER(TRIM(COALESCE(l.status, ''))) NOT IN ('rejected', 'cancelled', 'canceled')
          )
        GROUP BY a.employee_id
