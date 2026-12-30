@@ -1434,7 +1434,7 @@ const InternReports = () => {
                                     /* Permission Column: Spans across all time and task columns */
                                     <td
                                       colSpan={
-                                        reportType === "management" ? 7 : 10
+                                        reportType === "management" ? 8 : 11
                                       }
                                       className="px-[1vw] py-[0.6vw] border border-gray-300 bg-yellow-50/30"
                                     >
@@ -1492,7 +1492,7 @@ const InternReports = () => {
                                     /* Leave Column: Spans across all time and task columns */
                                     <td
                                       colSpan={
-                                        reportType === "management" ? 7 : 10
+                                        reportType === "management" ? 8 : 11
                                       }
                                       className="px-[1vw] py-[0.6vw] border border-gray-300 bg-yellow-50/30"
                                     >

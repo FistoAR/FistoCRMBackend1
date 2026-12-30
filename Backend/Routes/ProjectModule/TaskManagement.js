@@ -1582,7 +1582,7 @@ router.get("/today-summary", async (req, res) => {
     const dayTaskIds = [...new Set(dayReports.map((d) => String(d.taskId)).filter(Boolean))];
     const dayProjIds = [...new Set(dayReports.map((d) => String(d.projectId)).filter(Boolean))];
     const [dayTasks, dayProjs, empRows] = await Promise.all([
-      dayTaskIds.length ? Tasks.find({ _id: { $in: dayTaskIds } }).select("taskName projectId employeeID").lean() : [],
+      dayTaskIds.length ? Tasks.find({ _id: { $in: dayTaskIds } }).select("taskName projectId employeeID startDate endDate").lean() : [],
       dayProjIds.length ? Project_Details.find({ _id: { $in: dayProjIds } }).select("projectName employeeID").lean() : [],
       queryWithRetry("SELECT employee_id, intern_id, employee_name FROM employees_details").catch(() => []),
     ]);
