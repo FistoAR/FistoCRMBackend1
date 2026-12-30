@@ -903,7 +903,6 @@ router.get("/team-members", async (req, res) => {
       working_status as workingStatus
     FROM employees_details 
     WHERE team_head = 1 
-    AND designation IN ('Software Developer', 'UI/UX', '3D')
     ORDER BY CASE WHEN working_status = 'Active' THEN 0 ELSE 1 END, employee_name ASC`;
 
     const teamHeads = await queryWithRetry(teamHeadsQuery);

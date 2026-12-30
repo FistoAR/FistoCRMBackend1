@@ -527,7 +527,6 @@ router.get("/teamHeads", async (req, res) => {
         profile_url as profile
       FROM employees_details 
       WHERE team_head = 1
-      AND designation IN ('Software Developer', '3D', 'UI/UX')
       AND working_status = 'Active'
       ORDER BY employee_name ASC
     `;
@@ -1722,7 +1721,6 @@ router.get("/:projectId", async (req, res) => {
           designation as department
         FROM employees_details 
         WHERE team_head = 1
-        AND designation IN ('Software Developer', '3D', 'UI/UX')
         AND working_status = 'Active'
       `;
       return await queryWithRetry(allTeamHeadsQuery);
