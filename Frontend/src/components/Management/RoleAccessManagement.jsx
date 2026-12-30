@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import axios from "axios";
 import API_BASE_URL from "../../config/api";
 import { useNotification } from "../NotificationContext";
+import TeamMapping from "./TeamMapping";
 
 const ALL_SYSTEM_TABS = [
   // ─── Marketing Section ───
@@ -760,8 +761,43 @@ export default function RoleAccessManagement() {
     return ALL_SYSTEM_TABS.filter((t) => permissions[t.path]).length;
   }, [permissions]);
 
+  const [roleSubTab, setRoleSubTab] = useState("access");
+  const [moduleSearch, setModuleSearch] = useState("");
+
   return (
     <div className="w-full h-full flex flex-col font-sans text-gray-700 overflow-hidden">
+      {/* Sub-navigation: Role Access | Team Mapping */}
+      <div className="max-w-[1600px] w-full mx-auto mb-3 flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={() => setRoleSubTab("access")}
+          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
+            roleSubTab === "access"
+              ? "bg-blue-600 text-white shadow-sm"
+              : "bg-white text-gray-600 border border-slate-200 hover:bg-slate-50"
+          }`}
+        >
+          Role Access
+        </button>
+        <button
+          type="button"
+          onClick={() => setRoleSubTab("teamMapping")}
+          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
+            roleSubTab === "teamMapping"
+              ? "bg-blue-600 text-white shadow-sm"
+              : "bg-white text-gray-600 border border-slate-200 hover:bg-slate-50"
+          }`}
+        >
+          Team Mapping
+        </button>
+      </div>
+
+      {roleSubTab === "teamMapping" ? (
+        <div className="max-w-[1600px] w-full mx-auto flex-1 overflow-y-auto pb-4">
+          <TeamMapping />
+        </div>
+      ) : (
+      <>
       {/* Main Responsive Container */}
 
       {/* Main Responsive Container */}
@@ -925,6 +961,24 @@ export default function RoleAccessManagement() {
 
           {/* Right Detail Panel: Tile Matrix Grid (Scrollable Container ONLY) */}
           <div className="flex-1 w-full h-full min-h-0 overflow-y-auto space-y-4 lg:space-y-5 pr-1 sm:pr-2 pb-6 scrollbar-thin">
+            <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-xs rounded-xl border border-slate-200/80 px-3 py-2 flex items-center gap-2 shadow-2xs">
+              <input
+                type="text"
+                placeholder="Search modules by name, description, or category..."
+                value={moduleSearch}
+                onChange={(e) => setModuleSearch(e.target.value)}
+                className="w-full text-sm text-gray-700 bg-transparent outline-none placeholder:text-gray-400"
+              />
+              {moduleSearch && (
+                <button
+                  type="button"
+                  onClick={() => setModuleSearch("")}
+                  className="text-xs font-medium text-gray-500 hover:text-gray-800 px-2 py-1 rounded-md hover:bg-gray-100 cursor-pointer shrink-0"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
             {loading ? (
               <div className="space-y-4 animate-pulse">
                 {[1, 2].map((groupKey) => (
@@ -964,9 +1018,16 @@ export default function RoleAccessManagement() {
               </div>
             ) : (
               displayedGroups.map((groupName, groupIndex) => {
+                const q = moduleSearch.trim().toLowerCase();
                 const tabsInGroup = orderedTabs.filter(
-                  (t) => t.group === groupName,
+                  (t) =>
+                    t.group === groupName &&
+                    (!q ||
+                      (t.label || "").toLowerCase().includes(q) ||
+                      (t.description || "").toLowerCase().includes(q) ||
+                      (t.group || "").toLowerCase().includes(q)),
                 );
+                if (tabsInGroup.length === 0) return null;
                 const allowedInGroup = tabsInGroup.filter(
                   (t) => permissions[t.path],
                 ).length;
@@ -1106,6 +1167,8 @@ export default function RoleAccessManagement() {
           </div>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 }

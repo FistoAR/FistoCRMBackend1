@@ -409,6 +409,8 @@ app.use("/api/daily-report", dailyReportRoute);
 app.use("/api/intern-reports", internReportsRoute);
 app.use("/api/clientAddManagement", AddClientManagement);
 app.use("/api/ManagementFollowups", ManagementFollowup);
+const teamMappingRoute = require("./Routes/Management/TeamMapping");
+app.use("/api/team-mapping", teamMappingRoute);
 app.use("/api/management/analytics", managementAnalyticsRoute);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/reports", reportsRoutes);

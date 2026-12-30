@@ -10,10 +10,31 @@ const {
   TaskReportsReview,
 } = require("../../Models/DB_Collections");
 
-// ✅ GET - Get team members by designation
+// ✅ GET - Get team members by designation (returns ONLY allocated team_head_members when mapped)
 router.get("/team-by-designation/:designation", async (req, res) => {
   try {
     const { designation } = req.params;
+    const { teamHeadId } = req.query;
+
+    if (teamHeadId) {
+      const mappedRows = await queryWithRetry(
+        `SELECT employee_id FROM team_head_members WHERE team_head_id = ?`,
+        [teamHeadId],
+      );
+      if (mappedRows && mappedRows.length > 0) {
+        const allowedIds = [...new Set([teamHeadId, ...mappedRows.map((r) => r.employee_id)])];
+        const phs = allowedIds.map(() => "?").join(",");
+        const teamMembers = await queryWithRetry(
+          `SELECT employee_id, intern_id, employee_name, designation, working_status
+           FROM employees_details
+           WHERE employee_id IN (${phs})
+           ORDER BY employee_name`,
+          allowedIds,
+        );
+        return res.json({ success: true, data: teamMembers || [] });
+      }
+    }
+
     const query = `
       SELECT employee_id, intern_id, employee_name, designation, working_status
       FROM employees_details
@@ -500,6 +521,7 @@ router.get("/all-reports", async (req, res) => {
       search,
       designation,
       isTeamHead,
+      teamHeadId,
       fetchAll,
     } = req.query;
 
@@ -527,14 +549,35 @@ router.get("/all-reports", async (req, res) => {
 
     const params = [];
     let filterClause = "";
+    let teamHeadAllowedSet = null;
+
+    if (isTeamHead === "true" && designation && teamHeadId) {
+      const mappedRows = await queryWithRetry(
+        `SELECT employee_id FROM team_head_members WHERE team_head_id = ?`,
+        [teamHeadId],
+      );
+      if (mappedRows && mappedRows.length > 0) {
+        teamHeadAllowedSet = new Set([
+          teamHeadId,
+          ...mappedRows.map((r) => r.employee_id),
+        ]);
+      }
+    }
 
     if (targetAliases.length > 0) {
       const phs = targetAliases.map(() => "?").join(",");
       filterClause += ` AND (ed.employee_id IN (${phs}) OR (ed.intern_id IS NOT NULL AND ed.intern_id IN (${phs})) OR att.employee_id IN (${phs}))`;
       params.push(...targetAliases, ...targetAliases, ...targetAliases);
     } else if (isTeamHead === "true" && designation) {
-      filterClause += ` AND ed.designation = ?`;
-      params.push(designation);
+      if (teamHeadAllowedSet) {
+        const allowedIds = [...teamHeadAllowedSet];
+        const phs = allowedIds.map(() => "?").join(",");
+        filterClause += ` AND ed.employee_id IN (${phs})`;
+        params.push(...allowedIds);
+      } else {
+        filterClause += ` AND ed.designation = ?`;
+        params.push(designation);
+      }
     } else {
       filterClause += ` AND (ed.designation NOT LIKE '%Project Head%' 
                          AND ed.designation NOT LIKE '%SBU%' 
@@ -581,8 +624,15 @@ router.get("/all-reports", async (req, res) => {
       leaveFilterClause += ` AND (ed.employee_id IN (${phs}) OR (ed.intern_id IS NOT NULL AND ed.intern_id IN (${phs})) OR lr.employee_id IN (${phs}))`;
       leaveParams.push(...targetAliases, ...targetAliases, ...targetAliases);
     } else if (isTeamHead === "true" && designation) {
-      leaveFilterClause += ` AND ed.designation = ?`;
-      leaveParams.push(designation);
+      if (teamHeadAllowedSet) {
+        const allowedIds = [...teamHeadAllowedSet];
+        const phs = allowedIds.map(() => "?").join(",");
+        leaveFilterClause += ` AND ed.employee_id IN (${phs})`;
+        leaveParams.push(...allowedIds);
+      } else {
+        leaveFilterClause += ` AND ed.designation = ?`;
+        leaveParams.push(designation);
+      }
     } else {
       // Include leaves applied by everyone (including Project Head, interns, and employees), exclude Maid
       leaveFilterClause += ` AND (ed.designation IS NULL OR ed.designation NOT LIKE '%Maid%')`;
@@ -718,7 +768,11 @@ router.get("/all-reports", async (req, res) => {
 
         // Respect same designation/role filters as attendance query
         if (isTeamHead === "true" && designation) {
-          if (desig !== designation) return;
+          if (teamHeadAllowedSet) {
+            if (!teamHeadAllowedSet.has(emp.employee_id)) return;
+          } else {
+            if (desig !== designation) return;
+          }
         } else if (targetAliases.length > 0) {
           if (!targetAliases.includes(empId) && !targetAliases.includes(emp.employee_id) && !targetAliases.includes(emp.intern_id)) return;
         } else {

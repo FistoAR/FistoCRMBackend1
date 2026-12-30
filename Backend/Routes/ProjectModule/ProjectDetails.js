@@ -1007,7 +1007,34 @@ router.get("/employee-calendar-tasks/:employeeId", async (req, res) => {
           return new Date(`${dStr}T${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}:59.999+05:30`);
         };
         const isTaskAssigned = calendarAliases.includes(task.employee);
-        const taskPercentage = task.percentage || 0;
+        let taskPercentage = task.percentage || 0;
+        let hasPendingReviewReport = false;
+        if (taskPercentage < 100) {
+          const latestReview = await TaskReportsReview.findOne({
+            taskId: task._id,
+            status: { $nin: ["verified", "approved", "rejected"] },
+          })
+            .sort({ createdAt: -1 })
+            .lean();
+          const reviewPct = Number(
+            latestReview?.percentage ?? latestReview?.progress ?? 0,
+          );
+          if (latestReview && reviewPct >= 100) {
+            taskPercentage = 100;
+            hasPendingReviewReport = true;
+          } else {
+            const latestTaskReport = await TaskReports.findOne({ taskId: task._id })
+              .sort({ createdAt: -1 })
+              .lean();
+            const reportPct = Number(
+              latestTaskReport?.percentage ?? latestTaskReport?.progress ?? 0,
+            );
+            if (reportPct >= 100) {
+              taskPercentage = 100;
+              hasPendingReviewReport = true;
+            }
+          }
+        }
         let taskEndDate = parseISTDate(task.endDate, task.endTime, 23, 59);
 
         const taskHoldMs = calculateHoldDuration(task.statusHistory);
@@ -1018,8 +1045,11 @@ router.get("/employee-calendar-tasks/:employeeId", async (req, res) => {
         let calculatedStatus = "Not Started";
         let completionInfo = null;
 
-        if (["Hold", "Cancelled"].includes(task.status)) {
-          calculatedStatus = task.status;
+        if (["Hold", "Cancelled", "underReview", "Under Review"].includes(task.status)) {
+          calculatedStatus =
+            task.status === "underReview" ? "Under Review" : task.status;
+        } else if (hasPendingReviewReport) {
+          calculatedStatus = "Under Review";
         } else if (taskPercentage >= 100) {
           const latestReport = await TaskReports.findOne({
             taskId: task._id,

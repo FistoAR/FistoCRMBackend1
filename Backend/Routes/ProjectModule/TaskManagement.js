@@ -1614,6 +1614,8 @@ router.get("/today-summary", async (req, res) => {
         String(t._id),
         {
           taskName: t.taskName || "Task",
+          startDate: t.startDate || "",
+          endDate: t.endDate || "",
           assignedBy: resolveEmpName(
             t.employeeID ||
               dayProjEmpMap.get(String(t.projectId)) ||
@@ -1630,11 +1632,21 @@ router.get("/today-summary", async (req, res) => {
       const eid = String(dr.employeeID || "");
       if (!eid) continue;
       if (!startedByEmployee[eid]) startedByEmployee[eid] = [];
-      const tInfo = dayTaskMap.get(String(dr.taskId)) || { taskName: "Task", assignedBy: "" };
+      const tInfo = dayTaskMap.get(String(dr.taskId)) || {
+        taskName: "Task",
+        startDate: "",
+        endDate: "",
+        assignedBy: "",
+      };
       const pName = dayProjMap.get(String(dr.projectId)) || "";
       const label = pName ? `${tInfo.taskName} (${pName})` : tInfo.taskName;
       if (!startedByEmployee[eid].some((x) => (typeof x === "string" ? x : x.label) === label)) {
-        startedByEmployee[eid].push({ label, assignedBy: tInfo.assignedBy });
+        startedByEmployee[eid].push({
+          label,
+          assignedBy: tInfo.assignedBy,
+          startDate: tInfo.startDate,
+          endDate: tInfo.endDate,
+        });
       }
     }
 

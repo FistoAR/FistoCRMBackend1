@@ -47,12 +47,22 @@ const PendingPermissionReminder = () => {
     designation.includes("sbu") ||
     designation === "admin" ||
     designation.includes("admin");
+  const isTeamHead =
+    !isSummaryViewer &&
+    Boolean(
+      userObj?.teamHead === true ||
+        userObj?.teamHead === 1 ||
+        userObj?.team_head === true ||
+        userObj?.team_head === 1,
+    );
 
   const [pendingDates, setPendingDates] = useState([]);
   const [summaryRows, setSummaryRows] = useState([]);
   const [approvalRows, setApprovalRows] = useState([]);
+  const [teamPendingRows, setTeamPendingRows] = useState([]);
   const [open, setOpen] = useState(false);
   const [approvalOpen, setApprovalOpen] = useState(false);
+  const [teamOpen, setTeamOpen] = useState(false);
 
   useEffect(() => {
     if (!employeeId) return;
@@ -84,6 +94,25 @@ const PendingPermissionReminder = () => {
             }
           })
           .catch(() => {});
+      } else if (isTeamHead) {
+        Promise.all([
+          fetch(`${API_BASE}/team-mapping/${encodeURIComponent(employeeId)}`).then((r) => r.json()),
+          fetch(`${API_BASE}/attendance/pending-permissions-summary`).then((r) => r.json()),
+        ])
+          .then(([mapJson, sumJson]) => {
+            if (cancelled) return;
+            const mappedIds = new Set(
+              Array.isArray(mapJson?.data) ? mapJson.data : [],
+            );
+            const allRows = Array.isArray(sumJson?.data) ? sumJson.data : [];
+            setTeamPendingRows(
+              allRows.filter(
+                (row) =>
+                  row.employee_id !== employeeId && mappedIds.has(row.employee_id),
+              ),
+            );
+          })
+          .catch(() => {});
       }
     };
 
@@ -94,20 +123,21 @@ const PendingPermissionReminder = () => {
       cancelled = true;
       window.removeEventListener("pending-permissions-updated", loadPending);
     };
-  }, [employeeId, isSummaryViewer]);
+  }, [employeeId, isSummaryViewer, isTeamHead]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (containerRef.current && !containerRef.current.contains(e.target)) {
         setOpen(false);
         setApprovalOpen(false);
+        setTeamOpen(false);
       }
     };
-    if (open || approvalOpen) {
+    if (open || approvalOpen || teamOpen) {
       document.addEventListener("mousedown", handleClickOutside);
     }
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [open, approvalOpen]);
+  }, [open, approvalOpen, teamOpen]);
 
   const totalCount = isSummaryViewer
     ? summaryRows.reduce((sum, row) => sum + Number(row.pending_count || 0), 0)
@@ -117,7 +147,16 @@ const PendingPermissionReminder = () => {
     ? approvalRows.reduce((sum, row) => sum + Number(row.pending_count || 0), 0)
     : 0;
 
-  if (!employeeId || (totalCount === 0 && approvalTotalCount === 0)) return null;
+  const teamPendingTotalCount = isTeamHead
+    ? teamPendingRows.reduce((sum, row) => sum + Number(row.pending_count || 0), 0)
+    : 0;
+
+  if (
+    !employeeId ||
+    (totalCount === 0 && approvalTotalCount === 0 && teamPendingTotalCount === 0)
+  ) {
+    return null;
+  }
 
   return (
     <div
@@ -166,6 +205,77 @@ const PendingPermissionReminder = () => {
               </div>
               <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
                 {approvalRows.map((row) => {
+                  const displayName = row.employee_name || row.employee_id;
+                  return (
+                    <div
+                      key={row.employee_id}
+                      className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-blue-50/40 transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-bold shrink-0">
+                          {getInitials(displayName)}
+                        </div>
+                        <span className="text-sm font-medium text-gray-900 truncate">
+                          {displayName}
+                        </span>
+                      </div>
+                      <span className="shrink-0 inline-flex items-center justify-center min-w-[2rem] h-7 px-2.5 rounded-full bg-blue-100 text-blue-800 font-bold text-xs">
+                        {row.pending_count}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {isTeamHead && teamPendingTotalCount > 0 && (
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setTeamOpen((p) => !p);
+              setOpen(false);
+              setApprovalOpen(false);
+            }}
+            title="Team Pending Permissions"
+            className="cursor-pointer focus:outline-none flex items-center gap-[0.35vw] px-[0.8vw] py-[0.35vw] rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-900 text-[0.75vw] font-semibold shadow-sm transition-all"
+          >
+            <Users className="w-[0.9vw] h-[0.9vw] text-blue-600" />
+            <span>Team Pending ({teamPendingTotalCount})</span>
+          </button>
+
+          {teamOpen && (
+            <div className="absolute right-0 mt-2.5 w-96 bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden z-[999]">
+              <div className="flex items-center justify-between px-4 py-3.5 bg-blue-50/70 border-b border-blue-100">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                    <Users className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-900 leading-tight">
+                      Team Pending Permissions
+                    </h3>
+                    <p className="text-xs text-gray-600 mt-0.5">
+                      {teamPendingRows.length}{" "}
+                      {teamPendingRows.length === 1 ? "member" : "members"} ·{" "}
+                      {teamPendingTotalCount} pending
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTeamOpen(false)}
+                  aria-label="Close"
+                  className="p-1.5 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-blue-100/70 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
+                {teamPendingRows.map((row) => {
                   const displayName = row.employee_name || row.employee_id;
                   return (
                     <div

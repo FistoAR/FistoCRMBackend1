@@ -235,6 +235,13 @@ const EmployeeCalendar = () => {
     }
 
     switch (status) {
+      case "Under Review":
+      case "underReview":
+        return {
+          bg: "bg-purple-600",
+          border: "border-purple-600",
+          text: "text-white",
+        };
       case "In Progress":
         return {
           bg: "bg-[#6366f1]",
@@ -755,6 +762,12 @@ const EmployeeCalendar = () => {
                 </div>
                 <div className="flex items-center gap-[0.3vw]">
                   <div
+                    className="w-[1vw] h-[1vw] rounded bg-purple-600"
+                  />
+                  <div>Under Review</div>
+                </div>
+                <div className="flex items-center gap-[0.3vw]">
+                  <div
                     className="w-[1vw] h-[1vw] rounded bg-amber-500"
                   />
                   <div>Hold</div>
@@ -1238,6 +1251,8 @@ const EmployeeCalendar = () => {
                                     startedList.map((entry, sIdx) => {
                                       const rawLabel = typeof entry === "string" ? entry : entry.label;
                                       const entryAssignedBy = typeof entry === "string" ? "" : entry.assignedBy;
+                                      const entryStart = typeof entry === "string" ? "" : entry.startDate || entry.taskStartDate || "";
+                                      const entryEnd = typeof entry === "string" ? "" : entry.endDate || entry.taskEndDate || "";
                                       const match = String(rawLabel).match(/^(.*)\s+\(([^)]+)\)$/);
                                       const taskLabel = match ? match[1] : rawLabel;
                                       const projLabel = match ? match[2] : "";
@@ -1263,7 +1278,9 @@ const EmployeeCalendar = () => {
                                             <Calendar className="w-[0.85vw] h-[0.85vw] text-[#5C3A21]" />
                                             <span className="font-semibold text-[#5C3A21]">Date:</span>
                                             <span className="text-black">
-                                              {formatShortDateIST(allocationFromDate)} - {formatShortDateIST(allocationToDate)}
+                                              {entryStart || entryEnd
+                                                ? `${formatShortDateIST(entryStart || entryEnd)} - ${formatShortDateIST(entryEnd || entryStart)}`
+                                                : `${formatShortDateIST(allocationFromDate)} - ${formatShortDateIST(allocationToDate)}`}
                                             </span>
                                           </div>
                                           <div className="text-[0.72vw]">

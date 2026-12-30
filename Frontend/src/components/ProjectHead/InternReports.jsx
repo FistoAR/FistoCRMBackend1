@@ -241,7 +241,7 @@ const InternReports = () => {
         return data.status ? data.data || [] : [];
       } else if (userInfo.isTeamHead) {
         const response = await fetch(
-          `${API_URL}/intern-reports/team-by-designation/${userInfo.designation}`,
+          `${API_URL}/intern-reports/team-by-designation/${encodeURIComponent(userInfo.designation)}?teamHeadId=${encodeURIComponent(userInfo.employee_id || "")}`,
         );
         const data = await response.json();
         return data.success ? data.data || [] : [];
@@ -318,6 +318,9 @@ const InternReports = () => {
       } else if (userInfo.isTeamHead) {
         params.append("designation", userInfo.designation);
         params.append("isTeamHead", "true");
+        if (userInfo.employee_id) {
+          params.append("teamHeadId", userInfo.employee_id);
+        }
         url = `${API_URL}/intern-reports/all-reports?${params.toString()}`;
       } else {
         url = `${API_URL}/intern-reports/reports/${userInfo.employee_id}?${params.toString()}`;
@@ -558,6 +561,9 @@ const InternReports = () => {
       } else if (userInfo.isTeamHead) {
         params.append("designation", userInfo.designation);
         params.append("isTeamHead", "true");
+        if (userInfo.employee_id) {
+          params.append("teamHeadId", userInfo.employee_id);
+        }
         url = `${API_URL}/intern-reports/all-reports?${params.toString()}`;
       } else if (userInfo.employee_id) {
         url = `${API_URL}/intern-reports/reports/${userInfo.employee_id}?${params.toString()}`;
