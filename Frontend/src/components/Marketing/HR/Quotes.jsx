@@ -3,6 +3,7 @@ import { useNotification } from "../../NotificationContext";
 import {
   Edit2,
   Trash2,
+  Image as ImageIcon,
   ChevronLeft,
   ChevronRight,
   Plus,
@@ -62,6 +63,12 @@ const Quotes = () => {
   const [isImageUploadModalOpen, setIsImageUploadModalOpen] = useState(false);
   const [editingQuote, setEditingQuote] = useState(null);
   const [selectedImage, setSelectedImage] = useState(null);
+  const [showGalleryModal, setShowGalleryModal] = useState(false);
+  const [galleryUploading, setGalleryUploading] = useState(false);
+  const [galleryImageName, setGalleryImageName] = useState("");
+  const [galleryDragOver, setGalleryDragOver] = useState(false);
+  const [galleryActionLoading, setGalleryActionLoading] = useState("");
+  const [selectedGalleryKeys, setSelectedGalleryKeys] = useState([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     date: "",
@@ -370,6 +377,137 @@ const Quotes = () => {
     } catch (err) {
       console.error("Error replacing employee image:", err);
       alert("Error updating employee image");
+    }
+  };
+
+  const handleGalleryItemUpdate = async (img, { name, file, clearImage }) => {
+    const endpoint =
+      img.source === "Employee"
+        ? `${API_URL}/quotes/images/employees/${img.id}`
+        : `${API_URL}/quotes/images/occasions/${img.id}`;
+    const fd = new FormData();
+    if (name !== undefined && name.trim()) fd.append("name", name.trim());
+    if (file) fd.append("image", file);
+    if (clearImage) fd.append("clearImage", "true");
+    fd.append("occasion", formData.occasion || "Celebration");
+    setGalleryActionLoading(
+      clearImage
+        ? "Removing image..."
+        : file
+          ? "Updating image in Google Drive..."
+          : "Updating name..."
+    );
+    try {
+      const res = await fetch(endpoint, { method: "PUT", body: fd });
+      const data = await res.json();
+      if (data.status) {
+        if (img.source === "Employee") await fetchEmployeeImages();
+        else await fetchOccasionImages();
+        if (data.image?.imageUrl) setSelectedImage(data.image.imageUrl);
+      } else {
+        alert(data.message || "Failed to update");
+      }
+    } catch (err) {
+      console.error("Gallery update error:", err);
+      alert("Error updating gallery item");
+    } finally {
+      setGalleryActionLoading("");
+    }
+  };
+
+  const handleToggleGallerySelect = (key) => {
+    setSelectedGalleryKeys((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
+  const handleBulkDeleteGallery = async (allGalleryImages) => {
+    if (selectedGalleryKeys.length === 0) return;
+    if (!window.confirm(`Delete ${selectedGalleryKeys.length} selected image(s)?`)) return;
+    const targets = allGalleryImages.filter((img) =>
+      selectedGalleryKeys.includes(`${img.source}-${img.id}`)
+    );
+    setGalleryActionLoading(`Removing ${targets.length} image(s)...`);
+    try {
+      for (const img of targets) {
+        const endpoint =
+          img.source === "Employee"
+            ? `${API_URL}/quotes/images/employees/${img.id}`
+            : `${API_URL}/quotes/images/occasions/${img.id}`;
+        await fetch(endpoint, { method: "DELETE" });
+        if (selectedImage === img.imageUrl) setSelectedImage("");
+      }
+      setSelectedGalleryKeys([]);
+      await Promise.all([fetchEmployeeImages(), fetchOccasionImages()]);
+    } catch (err) {
+      console.error("Bulk delete error:", err);
+      alert("Error deleting selected images");
+    } finally {
+      setGalleryActionLoading("");
+    }
+  };
+
+  const handleGalleryItemDelete = async (img) => {
+    if (!window.confirm(`Remove "${img.name || img.source}"?`)) return;
+    const endpoint =
+      img.source === "Employee"
+        ? `${API_URL}/quotes/images/employees/${img.id}`
+        : `${API_URL}/quotes/images/occasions/${img.id}`;
+    setGalleryActionLoading("Removing image...");
+    try {
+      const res = await fetch(endpoint, { method: "DELETE" });
+      const data = await res.json();
+      if (data.status) {
+        if (selectedImage === img.imageUrl) setSelectedImage("");
+        if (img.source === "Employee") await fetchEmployeeImages();
+        else await fetchOccasionImages();
+      } else {
+        alert(data.message || "Failed to remove");
+      }
+    } catch (err) {
+      console.error("Gallery delete error:", err);
+      alert("Error removing gallery item");
+    } finally {
+      setGalleryActionLoading("");
+    }
+  };
+
+  const handleGalleryUpload = async (filesInput) => {
+    const fileList = Array.from(filesInput || []).filter((f) =>
+      f.type?.startsWith("image/")
+    );
+    if (fileList.length === 0) return;
+    setGalleryUploading(true);
+    try {
+      let lastUrl = "";
+      for (const file of fileList) {
+        const fd = new FormData();
+        fd.append("image", file);
+        fd.append("occasion", formData.occasion || "Celebration");
+        const autoName =
+          fileList.length === 1 && galleryImageName.trim()
+            ? galleryImageName.trim()
+            : file.name.replace(/\.[^.]+$/, "");
+        fd.append("name", autoName);
+        const res = await fetch(`${API_URL}/quotes/images/occasions`, {
+          method: "POST",
+          body: fd,
+        });
+        const data = await res.json();
+        if (data.status && data.image?.imageUrl) {
+          lastUrl = data.image.imageUrl;
+        }
+      }
+      await fetchOccasionImages();
+      setGalleryImageName("");
+      if (lastUrl) {
+        setSelectedImage(lastUrl);
+      }
+    } catch (err) {
+      console.error("Gallery upload error:", err);
+      alert("Error uploading to gallery");
+    } finally {
+      setGalleryUploading(false);
     }
   };
 
@@ -779,7 +917,57 @@ const Quotes = () => {
             </div>
             
             <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto flex flex-col">
-              <div className="flex-1 overflow-y-auto p-[1.2vw]">
+              <div
+              className={`flex-1 overflow-y-auto p-[1.2vw] transition-colors ${
+                galleryDragOver ? "bg-blue-50/70 ring-2 ring-inset ring-blue-400" : ""
+              }`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setGalleryDragOver(true);
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault();
+                setGalleryDragOver(false);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                setGalleryDragOver(false);
+                if (e.dataTransfer.files?.length) {
+                  handleGalleryUpload(e.dataTransfer.files);
+                }
+              }}
+            >
+              <div className="mb-[0.8vw] flex items-center gap-[0.6vw]">
+                <div className="flex-1 border-2 border-dashed border-gray-300 rounded-[0.6vw] py-[0.65vw] px-[1vw] text-center text-[0.74vw] text-gray-500 bg-gray-50/60">
+                  {galleryUploading
+                    ? "Uploading images to Google Drive..."
+                    : "Drag & drop one or multiple images here to add to Gallery"}
+                </div>
+                {selectedGalleryKeys.length > 0 && (
+                  <div className="flex items-center gap-[0.4vw] shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedGalleryKeys([])}
+                      className="px-[0.7vw] py-[0.45vw] rounded-[0.5vw] border border-gray-300 bg-white hover:bg-gray-100 text-gray-700 text-[0.74vw] font-medium cursor-pointer transition-colors"
+                    >
+                      Clear
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleBulkDeleteGallery([
+                          ...(occasionImages || []).map((i) => ({ ...i, source: "Gallery" })),
+                          ...(employeeImages || []).map((i) => ({ ...i, source: "Employee" })),
+                        ])
+                      }
+                      className="inline-flex items-center gap-[0.3vw] px-[0.8vw] py-[0.45vw] rounded-[0.5vw] bg-red-600 hover:bg-red-700 text-white text-[0.74vw] font-semibold cursor-pointer transition-colors"
+                    >
+                      <Trash2 size={"0.8vw"} />
+                      Delete Selected ({selectedGalleryKeys.length})
+                    </button>
+                  </div>
+                )}
+              </div>
                 <div className="space-y-[1vw]">
                   <div className="grid grid-cols-3 gap-[1vw]">
                     <div>
@@ -948,12 +1136,22 @@ const Quotes = () => {
                   )}
 
                   <div>
-                    <label className="block text-[0.92vw] font-semibold text-gray-900 mb-[0.4vw]">
-                      Image Upload <span className="text-red-500">(Optional)</span>
-                      <span className="text-[0.7vw] font-normal text-gray-500 ml-[0.3vw]">
-                        {formData.occasion ? "(Or upload custom image)" : "(Upload image)"}
-                      </span>
-                    </label>
+                    <div className="flex items-center justify-between mb-[0.4vw]">
+                      <label className="block text-[0.92vw] font-semibold text-gray-900">
+                        Image Upload <span className="text-red-500">(Optional)</span>
+                        <span className="text-[0.7vw] font-normal text-gray-500 ml-[0.3vw]">
+                          {formData.occasion ? "(Or upload custom image)" : "(Upload image)"}
+                        </span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowGalleryModal(true)}
+                        className="inline-flex items-center gap-[0.3vw] px-[0.75vw] py-[0.3vw] rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[0.75vw] font-semibold cursor-pointer transition-colors"
+                      >
+                        <ImageIcon size={"0.9vw"} />
+                        Use from Gallery
+                      </button>
+                    </div>
                     <div className={`border-2 border-dashed rounded-lg p-[1.2vw] text-center transition ${
                         selectedImage ? "border-blue-500 bg-blue-50" : "border-gray-300 hover:border-blue-400 hover:bg-gray-50"
                       }`}>
@@ -1182,6 +1380,233 @@ const Quotes = () => {
               >
                 {isDeleting ? "Deleting..." : "Delete"}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {showGalleryModal && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-[2vw]"
+          onClick={() => setShowGalleryModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative bg-white rounded-[1vw] shadow-2xl border border-gray-200 w-[56vw] max-h-[82vh] flex flex-col overflow-hidden"
+          >
+            {(galleryUploading || galleryActionLoading) && (
+              <div className="absolute inset-0 z-30 bg-white/80 backdrop-blur-[1px] flex flex-col items-center justify-center gap-[0.6vw]">
+                <div className="w-[2.2vw] h-[2.2vw] border-[0.22vw] border-blue-600 border-t-transparent rounded-full animate-spin" />
+                <span className="text-[0.82vw] font-semibold text-gray-800">
+                  {galleryActionLoading || "Uploading images to Google Drive..."}
+                </span>
+              </div>
+            )}
+            <div className="flex items-center justify-between px-[1.4vw] py-[0.95vw] border-b border-gray-200 bg-gray-50">
+              <div>
+                <h3 className="text-[1vw] font-semibold text-gray-900">
+                  Quote Image Gallery
+                </h3>
+                <p className="text-[0.7vw] text-gray-500 mt-[0.1vw]">
+                  Select a saved Google Drive image or upload a new one
+                </p>
+              </div>
+              <div className="flex items-center gap-[0.6vw]">
+                <input
+                  type="text"
+                  value={galleryImageName}
+                  onChange={(e) => setGalleryImageName(e.target.value)}
+                  placeholder="Enter image name..."
+                  className="px-[0.7vw] py-[0.36vw] border border-gray-300 rounded-[0.5vw] text-[0.76vw] bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 w-[13vw]"
+                />
+                <label className="inline-flex items-center gap-[0.3vw] px-[0.85vw] py-[0.38vw] rounded-[0.5vw] bg-blue-600 hover:bg-blue-700 text-white text-[0.76vw] font-medium cursor-pointer transition-colors">
+                  <Plus size={"0.9vw"} />
+                  {galleryUploading ? "Uploading..." : "Add to Gallery"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="hidden"
+                    disabled={galleryUploading}
+                    onChange={(e) => {
+                      if (e.target.files?.length) handleGalleryUpload(e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowGalleryModal(false)}
+                  className="p-[0.3vw] rounded-md text-gray-500 hover:text-gray-900 hover:bg-gray-200 cursor-pointer transition-colors"
+                >
+                  <X size={"1.1vw"} />
+                </button>
+              </div>
+            </div>
+
+            <div
+              className={`flex-1 overflow-y-auto p-[1.2vw] transition-colors ${
+                galleryDragOver ? "bg-blue-50/70 ring-2 ring-inset ring-blue-400" : ""
+              }`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setGalleryDragOver(true);
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault();
+                setGalleryDragOver(false);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                setGalleryDragOver(false);
+                if (e.dataTransfer.files?.length) {
+                  handleGalleryUpload(e.dataTransfer.files);
+                }
+              }}
+            >
+              <div className="mb-[0.8vw] flex items-center gap-[0.6vw]">
+                <div className="flex-1 border-2 border-dashed border-gray-300 rounded-[0.6vw] py-[0.65vw] px-[1vw] text-center text-[0.74vw] text-gray-500 bg-gray-50/60">
+                  {galleryUploading
+                    ? "Uploading images to Google Drive..."
+                    : "Drag & drop one or multiple images here to add to Gallery"}
+                </div>
+                {selectedGalleryKeys.length > 0 && (
+                  <div className="flex items-center gap-[0.4vw] shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedGalleryKeys([])}
+                      className="px-[0.7vw] py-[0.45vw] rounded-[0.5vw] border border-gray-300 bg-white hover:bg-gray-100 text-gray-700 text-[0.74vw] font-medium cursor-pointer transition-colors"
+                    >
+                      Clear
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleBulkDeleteGallery([
+                          ...(occasionImages || []).map((i) => ({ ...i, source: "Gallery" })),
+                          ...(employeeImages || []).map((i) => ({ ...i, source: "Employee" })),
+                        ])
+                      }
+                      className="inline-flex items-center gap-[0.3vw] px-[0.8vw] py-[0.45vw] rounded-[0.5vw] bg-red-600 hover:bg-red-700 text-white text-[0.74vw] font-semibold cursor-pointer transition-colors"
+                    >
+                      <Trash2 size={"0.8vw"} />
+                      Delete Selected ({selectedGalleryKeys.length})
+                    </button>
+                  </div>
+                )}
+              </div>
+              {(() => {
+                const allGalleryImages = [
+                  ...(occasionImages || []).map((i) => ({ ...i, source: "Gallery" })),
+                  ...(employeeImages || []).map((i) => ({ ...i, source: "Employee" })),
+                ];
+                if (allGalleryImages.length === 0) {
+                  return (
+                    <div className="text-center py-[3vw] text-gray-500 text-[0.85vw]">
+                      No images in gallery yet. Click <strong>Add to Gallery</strong> to upload one.
+                    </div>
+                  );
+                }
+                return (
+                  <div className="grid grid-cols-5 gap-[0.7vw]">
+                    {allGalleryImages.map((img) => {
+                      const itemKey = `${img.source}-${img.id}`;
+                      const isChecked = selectedGalleryKeys.includes(itemKey);
+                      const isSelected = selectedImage === img.imageUrl;
+                      return (
+                        <div
+                          key={itemKey}
+                          onClick={() => {
+                            setSelectedImage(img.imageUrl);
+                            setShowGalleryModal(false);
+                          }}
+                          className={`relative cursor-pointer group rounded-[0.55vw] overflow-hidden border-2 transition-all ${
+                            isChecked
+                              ? "border-red-500 ring-2 ring-red-200"
+                              : isSelected
+                                ? "border-blue-600 ring-2 ring-blue-200"
+                                : "border-gray-200 hover:border-blue-400"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={() => handleToggleGallerySelect(itemKey)}
+                            title="Select for delete"
+                            className="absolute top-[0.3vw] left-[0.3vw] w-[1vw] h-[1vw] accent-red-600 cursor-pointer z-10"
+                          />
+                          <div className="w-full aspect-square bg-gray-100 overflow-hidden">
+                            <img
+                              src={resolveImageUrl(img.imageUrl)}
+                              alt={img.name || img.source}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                            />
+                          </div>
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="absolute top-[0.25vw] right-[0.25vw] flex items-center gap-[0.2vw] z-10"
+                          >
+                            <label
+                              title="Change image"
+                              className="bg-white/95 hover:bg-blue-600 text-gray-700 hover:text-white p-[0.25vw] rounded-md shadow cursor-pointer transition-colors"
+                            >
+                              <ImageIcon size={"0.75vw"} />
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  if (file) handleGalleryItemUpdate(img, { file });
+                                  e.target.value = "";
+                                }}
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              title="Edit name"
+                              onClick={() => {
+                                const newName = window.prompt("Enter new name:", img.name || "");
+                                if (newName !== null && newName.trim()) {
+                                  handleGalleryItemUpdate(img, { name: newName });
+                                }
+                              }}
+                              className="bg-white/95 hover:bg-amber-500 text-gray-700 hover:text-white p-[0.25vw] rounded-md shadow cursor-pointer transition-colors"
+                            >
+                              <Edit2 size={"0.75vw"} />
+                            </button>
+                            {img.imageUrl && (
+                              <button
+                                type="button"
+                                title="Remove image only"
+                                onClick={() => {
+                                  if (window.confirm(`Remove image only for "${img.name || img.source}"?`)) {
+                                    handleGalleryItemUpdate(img, { clearImage: true });
+                                  }
+                                }}
+                                className="bg-white/95 hover:bg-orange-500 text-gray-700 hover:text-white p-[0.25vw] rounded-md shadow cursor-pointer transition-colors"
+                              >
+                                <X size={"0.75vw"} />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              title="Delete card"
+                              onClick={() => handleGalleryItemDelete(img)}
+                              className="bg-white/95 hover:bg-red-600 text-gray-700 hover:text-white p-[0.25vw] rounded-md shadow cursor-pointer transition-colors"
+                            >
+                              <Trash2 size={"0.75vw"} />
+                            </button>
+                          </div>
+                          <div className="absolute bottom-0 left-0 right-0 bg-black/65 text-white text-[0.62vw] px-[0.35vw] py-[0.18vw] truncate">
+                            {img.name || img.source}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>
