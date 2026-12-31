@@ -262,14 +262,14 @@ const EmployeeCalendar = () => {
         };
       case "Hold":
         return {
-          bg: "bg-amber-500",
-          border: "border-amber-500",
+          bg: "bg-teal-600",
+          border: "border-teal-600",
           text: "text-white",
         };
       case "Cancelled":
         return {
-          bg: "bg-rose-500",
-          border: "border-rose-500",
+          bg: "bg-slate-600",
+          border: "border-slate-600",
           text: "text-white",
         };
       default:
@@ -768,13 +768,13 @@ const EmployeeCalendar = () => {
                 </div>
                 <div className="flex items-center gap-[0.3vw]">
                   <div
-                    className="w-[1vw] h-[1vw] rounded bg-amber-500"
+                    className="w-[1vw] h-[1vw] rounded bg-teal-600"
                   />
                   <div>Hold</div>
                 </div>
                 <div className="flex items-center gap-[0.3vw]">
                   <div
-                    className="w-[1vw] h-[1vw] rounded bg-rose-500"
+                    className="w-[1vw] h-[1vw] rounded bg-slate-600"
                   />
                   <div>Cancelled</div>
                 </div>

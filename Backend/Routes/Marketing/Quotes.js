@@ -492,6 +492,63 @@ router.post("/images/employees", uploadEmployee.single("image"), async (req, res
   });
 });
 
+// PUT - Update / replace employee image (uploads to Google Drive)
+router.put("/images/employees/:id", uploadEmployee.single("image"), async (req, res) => {
+  const { id } = req.params;
+  const { name } = req.body;
+
+  if (!req.file) {
+    return res.status(400).json({
+      status: false,
+      message: "Image is required",
+    });
+  }
+
+  let imageUrl = `/Images/employees/${req.file.filename}`;
+  const driveRes = await uploadToDrive({
+    filePath: req.file.path,
+    originalname: req.file.originalname,
+    mimetype: req.file.mimetype,
+    folderName: req.body.occasion || "Birthday",
+  });
+
+  if (driveRes.success) {
+    imageUrl = driveRes.previewUrl;
+  }
+
+  const updateFields = name && name.trim()
+    ? "employee_name = ?, image_url = ?"
+    : "image_url = ?";
+  const params = name && name.trim()
+    ? [name.trim(), imageUrl, id]
+    : [imageUrl, id];
+
+  db.pool.query(
+    `UPDATE employee_images SET ${updateFields} WHERE id = ?`,
+    params,
+    (err, result) => {
+      if (err) {
+        console.error("Update employee image error:", err);
+        return res.status(500).json({
+          status: false,
+          message: "Failed to update employee image",
+        });
+      }
+      if (result.affectedRows === 0) {
+        return res.status(404).json({
+          status: false,
+          message: "Employee image not found",
+        });
+      }
+      return res.json({
+        status: true,
+        message: "Employee image updated successfully",
+        image: { id: Number(id), imageUrl },
+      });
+    },
+  );
+});
+
 // DELETE - Delete employee image
 router.delete("/images/employees/:id", (req, res) => {
   const { id } = req.params;

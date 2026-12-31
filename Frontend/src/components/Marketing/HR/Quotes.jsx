@@ -325,6 +325,54 @@ const Quotes = () => {
     }
   };
 
+  const handleDeleteEmployeeImage = async (item) => {
+    if (!item?.id) return;
+    if (!window.confirm(`Remove "${item.name}"?`)) return;
+    try {
+      const res = await fetch(`${API_URL}/quotes/images/employees/${item.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (data.status) {
+        if (selectedImage === item.imageUrl) {
+          setSelectedImage("");
+        }
+        await fetchEmployeeImages();
+      } else {
+        alert(data.message || "Failed to remove image");
+      }
+    } catch (err) {
+      console.error("Error removing employee image:", err);
+      alert("Error removing employee image");
+    }
+  };
+
+  const handleReplaceEmployeeImage = async (item, file) => {
+    if (!file || !item?.id) return;
+    const fd = new FormData();
+    fd.append("image", file);
+    fd.append("name", item.name || "");
+    fd.append("occasion", formData.occasion || "Birthday");
+    try {
+      const res = await fetch(`${API_URL}/quotes/images/employees/${item.id}`, {
+        method: "PUT",
+        body: fd,
+      });
+      const data = await res.json();
+      if (data.status) {
+        await fetchEmployeeImages();
+        if (data.image?.imageUrl) {
+          setSelectedImage(data.image.imageUrl);
+        }
+      } else {
+        alert(data.message || "Failed to update image");
+      }
+    } catch (err) {
+      console.error("Error replacing employee image:", err);
+      alert("Error updating employee image");
+    }
+  };
+
   const handleSelectImage = (imageUrl) => {
     setSelectedImage(imageUrl);
     setFormData((prev) => ({ ...prev, image: null }));
@@ -845,6 +893,37 @@ const Quotes = () => {
                                 className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-200"
                               />
                             </div>
+                            {getCurrentOccasionType() === "employee" && (
+                              <div
+                                onClick={(e) => e.stopPropagation()}
+                                className="absolute top-[0.25vw] right-[0.25vw] flex items-center gap-[0.22vw] z-10"
+                              >
+                                <label
+                                  title="Replace image"
+                                  className="bg-white/95 hover:bg-blue-600 text-gray-700 hover:text-white p-[0.28vw] rounded-md shadow-md cursor-pointer transition-colors"
+                                >
+                                  <Edit2 size={"0.8vw"} />
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      const file = e.target.files?.[0];
+                                      if (file) handleReplaceEmployeeImage(item, file);
+                                      e.target.value = "";
+                                    }}
+                                  />
+                                </label>
+                                <button
+                                  type="button"
+                                  title="Remove image"
+                                  onClick={() => handleDeleteEmployeeImage(item)}
+                                  className="bg-white/95 hover:bg-red-600 text-gray-700 hover:text-white p-[0.28vw] rounded-md shadow-md cursor-pointer transition-colors"
+                                >
+                                  <Trash2 size={"0.8vw"} />
+                                </button>
+                              </div>
+                            )}
                             {getCurrentOccasionType() === "employee" && (
                               <div className="absolute bottom-0 left-0 right-0 bg-black/70 text-white text-[0.65vw] px-[0.3vw] py-[0.2vw] truncate">
                                 {item.name}
