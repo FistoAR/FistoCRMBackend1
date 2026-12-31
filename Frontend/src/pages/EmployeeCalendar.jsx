@@ -796,16 +796,18 @@ const EmployeeCalendar = () => {
             Today
           </button>
 
-          <button
-            onClick={openTodayAllocation}
-            className={`px-[0.8vw] py-[0.2vw] border rounded-full transition-colors text-[0.8vw] font-medium cursor-pointer ${
-              showAllocationView
-                ? "border-blue-600 bg-blue-600 text-white"
-                : "border-blue-600 text-blue-600 bg-blue-50 hover:bg-blue-100"
-            }`}
-          >
-            {showAllocationView ? "Back to Calendar" : "Task Allocation"}
-          </button>
+          {teamHead && (
+            <button
+              onClick={openTodayAllocation}
+              className={`px-[0.8vw] py-[0.2vw] border rounded-full transition-colors text-[0.8vw] font-medium cursor-pointer ${
+                showAllocationView
+                  ? "border-blue-600 bg-blue-600 text-white"
+                  : "border-blue-600 text-blue-600 bg-blue-50 hover:bg-blue-100"
+              }`}
+            >
+              {showAllocationView ? "Back to Calendar" : "Task Allocation"}
+            </button>
+          )}
 
           <div className="flex items-center justify-between rounded-full gap-[0.1vw]">
             <button

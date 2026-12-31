@@ -1163,6 +1163,7 @@ const InternReports = () => {
                       <th className="px-[0.5vw] py-[0.5vw] text-center text-[0.85vw] font-medium text-gray-800 border border-gray-300 w-[4%]">
                         Total Hours
                       </th>
+                      {/* Temporarily hidden: 8h / Late column
                       {(userInfo?.isAdmin ||
                         userInfo?.isTeamHead ||
                         ["project head", "sbu"].some((r) =>
@@ -1172,6 +1173,7 @@ const InternReports = () => {
                           8h / Late
                         </th>
                       )}
+                      */}
                       <th className="px-[0.5vw] py-[0.5vw] text-center text-[0.85vw] font-medium text-gray-800 border border-gray-300 w-[12%]">
                         Project Name
                       </th>
@@ -1306,6 +1308,7 @@ const InternReports = () => {
                                           >
                                             {report.total_hours || "-"}
                                           </td>
+                                          {/* Temporarily hidden: 8h / Late column
                                           {(userInfo?.isAdmin ||
                                             userInfo?.isTeamHead ||
                                             ["project head", "sbu"].some((r) =>
@@ -1373,6 +1376,7 @@ const InternReports = () => {
                                               })()}
                                             </td>
                                           )}
+                                          */}
                                         </>
                                       )}
                                       {/* Attendance-specific Task Columns */}

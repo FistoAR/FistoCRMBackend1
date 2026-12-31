@@ -164,23 +164,43 @@ async function batchProcessAttendanceRecords(records) {
     console.error("Error fetching employee ID aliases in batchProcessAttendanceRecords:", err);
   }
 
-  // 2. Parallel batch fetch DayReports and UnscheduledTasks
-  const [allDayReports, allUnscheduledTasks] = await Promise.all([
-    DayReport.find({
-      employeeID: { $in: allQueryEmployeeIds },
-      createdAt: { $gte: minStart, $lte: maxEnd },
-    })
-      .select("projectId taskId activityId employeeID createdAt")
-      .lean(),
-    UnscheduledTask.find({
-      employeeID: { $in: allQueryEmployeeIds },
-      createdAt: { $gte: minStart, $lte: maxEnd },
-    })
-      .select(
-        "_id projectName company_name taskName status outcomes admin_remarks reportingPerson startTime endTime reports adminApprovedAt employeeID createdAt"
-      )
-      .lean(),
-  ]);
+  // 2. Parallel batch fetch DayReports, UnscheduledTasks, TaskReports, and TaskReportsReview
+  // Extended end of day for task reports review
+  const extendedMaxEnd = new Date(maxEnd.getTime() + 6 * 60 * 60 * 1000);
+
+  const [allDayReports, allUnscheduledTasks, taskReportsList, reviewsList] =
+    await Promise.all([
+      DayReport.find({
+        employeeID: { $in: allQueryEmployeeIds },
+        createdAt: { $gte: minStart, $lte: maxEnd },
+      })
+        .select("projectId taskId activityId employeeID createdAt")
+        .lean(),
+      UnscheduledTask.find({
+        employeeID: { $in: allQueryEmployeeIds },
+        createdAt: { $gte: minStart, $lte: maxEnd },
+      })
+        .select(
+          "_id projectName company_name taskName status outcomes admin_remarks reportingPerson startTime endTime reports adminApprovedAt employeeID createdAt"
+        )
+        .lean(),
+      TaskReports.find({
+        employeeID: { $in: allQueryEmployeeIds },
+        createdAt: { $gte: minStart, $lte: extendedMaxEnd },
+      })
+        .select(
+          "projectId taskId activityId employeeID percentage outcome adminRemarks createdAt"
+        )
+        .lean(),
+      TaskReportsReview.find({
+        employeeID: { $in: allQueryEmployeeIds },
+        createdAt: { $gte: minStart, $lte: extendedMaxEnd },
+      })
+        .select(
+          "projectId taskId activityId employeeID percentage status outcome adminRemarks createdAt"
+        )
+        .lean(),
+    ]);
 
   // Index dayReports by `${canonicalEmployeeID}_${ISTDate}` and `${rawEmployeeID}_${ISTDate}`
   const dayReportsByEmpDate = new Map();
@@ -218,48 +238,44 @@ async function batchProcessAttendanceRecords(records) {
     }
   });
 
-  // 3. Collect unique projectIds and taskIds from dayReports
+  // 3. Collect unique projectIds and taskIds from dayReports, taskReports, and reviews
   const projectIds = [
-    ...new Set(allDayReports.map((d) => d.projectId).filter(Boolean)),
+    ...new Set(
+      [
+        ...allDayReports.map((d) => d.projectId),
+        ...taskReportsList.map((t) => t.projectId),
+        ...reviewsList.map((r) => r.projectId),
+      ]
+        .filter(Boolean)
+        .map((id) => id.toString())
+    ),
   ];
   const taskIds = [
-    ...new Set(allDayReports.map((d) => d.taskId).filter(Boolean)),
+    ...new Set(
+      [
+        ...allDayReports.map((d) => d.taskId),
+        ...taskReportsList.map((t) => t.taskId),
+        ...reviewsList.map((r) => r.taskId),
+      ]
+        .filter(Boolean)
+        .map((id) => id.toString())
+    ),
   ];
 
-  // Extended end of day for task reports review
-  const extendedMaxEnd = new Date(maxEnd.getTime() + 6 * 60 * 60 * 1000);
-
-  const [projectsList, tasksList, taskReportsList, reviewsList] =
-    await Promise.all([
-      projectIds.length > 0
-        ? Project_Details.find({ _id: { $in: projectIds } })
-            .select("_id projectName clientId company_name")
-            .lean()
-        : [],
-      taskIds.length > 0
-        ? Tasks.find({ _id: { $in: taskIds } })
-            .select(
-              "_id taskName description startDate endDate employee department percentage startTime endTime"
-            )
-            .lean()
-        : [],
-      TaskReports.find({
-        employeeID: { $in: allQueryEmployeeIds },
-        createdAt: { $gte: minStart, $lte: extendedMaxEnd },
-      })
-        .select(
-          "projectId taskId activityId employeeID percentage outcome adminRemarks createdAt"
-        )
-        .lean(),
-      TaskReportsReview.find({
-        employeeID: { $in: allQueryEmployeeIds },
-        createdAt: { $gte: minStart, $lte: extendedMaxEnd },
-      })
-        .select(
-          "projectId taskId activityId employeeID percentage status outcome adminRemarks createdAt"
-        )
-        .lean(),
-    ]);
+  const [projectsList, tasksList] = await Promise.all([
+    projectIds.length > 0
+      ? Project_Details.find({ _id: { $in: projectIds } })
+          .select("_id projectName clientId company_name")
+          .lean()
+      : [],
+    taskIds.length > 0
+      ? Tasks.find({ _id: { $in: taskIds } })
+          .select(
+            "_id taskName description startDate endDate employee department percentage startTime endTime"
+          )
+          .lean()
+      : [],
+  ]);
 
   const projectMap = new Map(
     projectsList.map((p) => [p._id.toString(), p]),
@@ -267,7 +283,9 @@ async function batchProcessAttendanceRecords(records) {
   const taskMap = new Map(tasksList.map((t) => [t._id.toString(), t]));
 
   // Index taskReports and reviewReports by `${projectId}_${taskId}_${activityId}_${employeeID}_${dateStr}`
+  // and also by `${employeeID}_${dateStr}` to include missed reports without a DayReport
   const taskReportMap = new Map();
+  const orphanTaskReportsByEmpDate = new Map();
   taskReportsList.forEach((tr) => {
     const dStr = getISTDateString(tr.createdAt);
     const act = tr.activityId ? String(tr.activityId) : "";
@@ -275,12 +293,20 @@ async function batchProcessAttendanceRecords(records) {
     const canonicalId = empIdToCanonicalMap.get(rawId) || rawId;
 
     taskReportMap.set(`${tr.projectId}_${tr.taskId}_${act}_${rawId}_${dStr}`, tr);
+    const rawEmpKey = `${rawId}_${dStr}`;
+    if (!orphanTaskReportsByEmpDate.has(rawEmpKey)) orphanTaskReportsByEmpDate.set(rawEmpKey, []);
+    orphanTaskReportsByEmpDate.get(rawEmpKey).push(tr);
+
     if (canonicalId !== rawId) {
       taskReportMap.set(`${tr.projectId}_${tr.taskId}_${act}_${canonicalId}_${dStr}`, tr);
+      const canonicalEmpKey = `${canonicalId}_${dStr}`;
+      if (!orphanTaskReportsByEmpDate.has(canonicalEmpKey)) orphanTaskReportsByEmpDate.set(canonicalEmpKey, []);
+      orphanTaskReportsByEmpDate.get(canonicalEmpKey).push(tr);
     }
   });
 
   const reviewReportMap = new Map();
+  const orphanReviewsByEmpDate = new Map();
   reviewsList.forEach((rr) => {
     const dStr = getISTDateString(rr.createdAt);
     const act = rr.activityId ? String(rr.activityId) : "";
@@ -288,8 +314,15 @@ async function batchProcessAttendanceRecords(records) {
     const canonicalId = empIdToCanonicalMap.get(rawId) || rawId;
 
     reviewReportMap.set(`${rr.projectId}_${rr.taskId}_${act}_${rawId}_${dStr}`, rr);
+    const rawEmpKey = `${rawId}_${dStr}`;
+    if (!orphanReviewsByEmpDate.has(rawEmpKey)) orphanReviewsByEmpDate.set(rawEmpKey, []);
+    orphanReviewsByEmpDate.get(rawEmpKey).push(rr);
+
     if (canonicalId !== rawId) {
       reviewReportMap.set(`${rr.projectId}_${rr.taskId}_${act}_${canonicalId}_${dStr}`, rr);
+      const canonicalEmpKey = `${canonicalId}_${dStr}`;
+      if (!orphanReviewsByEmpDate.has(canonicalEmpKey)) orphanReviewsByEmpDate.set(canonicalEmpKey, []);
+      orphanReviewsByEmpDate.get(canonicalEmpKey).push(rr);
     }
   });
 
@@ -302,6 +335,8 @@ async function batchProcessAttendanceRecords(records) {
 
     const dayReports = dayReportsByEmpDate.get(empKey) || [];
     const unscheduledTasks = unscheduledByEmpDate.get(empKey) || [];
+
+    const matchedTaskKeys = new Set();
 
     const scheduledTasksData = dayReports
       .map((dayReport) => {
@@ -333,6 +368,7 @@ async function batchProcessAttendanceRecords(records) {
         }
 
         const act = dayReport.activityId ? String(dayReport.activityId) : "";
+        matchedTaskKeys.add(`${dayReport.projectId}_${dayReport.taskId}_${act}`);
         const reportKey = `${dayReport.projectId}_${dayReport.taskId}_${act}_${record.employee_id}_${reportDateStr}`;
         const taskReport = taskReportMap.get(reportKey);
         const reviewReport = reviewReportMap.get(reportKey);
@@ -373,6 +409,51 @@ async function batchProcessAttendanceRecords(records) {
         };
       })
       .filter(Boolean);
+
+    // Include missed reports (TaskReports / TaskReportsReview submitted without a DayReport)
+    const orphanCandidates = [
+      ...(orphanTaskReportsByEmpDate.get(empKey) || []).map((r) => ({ report: r, isApproved: true })),
+      ...(orphanReviewsByEmpDate.get(empKey) || []).map((r) => ({ report: r, isApproved: false })),
+    ];
+
+    orphanCandidates.forEach(({ report, isApproved }) => {
+      const act = report.activityId ? String(report.activityId) : "";
+      const key = `${report.projectId}_${report.taskId}_${act}`;
+      if (matchedTaskKeys.has(key)) return;
+      matchedTaskKeys.add(key);
+
+      const projIdStr = report.projectId ? report.projectId.toString() : null;
+      const project = projIdStr ? projectMap.get(projIdStr) : null;
+      if (!project) return;
+
+      const taskIdStr = report.taskId ? report.taskId.toString() : null;
+      const mongoTask = taskIdStr ? taskMap.get(taskIdStr) : null;
+
+      let reportStatus = "In Progress";
+      if (isApproved) {
+        reportStatus = report.percentage >= 100 ? "Completed" : "In Progress";
+      } else {
+        reportStatus = report.status === "declined" ? "Declined" : "Under Review";
+      }
+
+      scheduledTasksData.push({
+        task_type: "scheduled",
+        project_name: project.projectName,
+        company_name: project.companyName,
+        task_name: mongoTask?.taskName || "-",
+        task_id: mongoTask ? mongoTask._id.toString() : null,
+        percentage: report.percentage ?? mongoTask?.percentage ?? 0,
+        status: reportStatus,
+        outcome: report.outcome || "-",
+        admin_remarks: report.adminRemarks || report.remarks || "-",
+        day_report_id: null,
+        activity_id: report.activityId || null,
+        reporting_person: report.verifiedBy || report.reviewedBy || "-",
+        start_time: mongoTask?.startTime || "-",
+        end_time: mongoTask?.endTime || "-",
+        report_source: isApproved ? "approved" : "review",
+      });
+    });
 
     const unscheduledTasksData = unscheduledTasks.map((unscheduledTask) => ({
       task_type: "unscheduled",
