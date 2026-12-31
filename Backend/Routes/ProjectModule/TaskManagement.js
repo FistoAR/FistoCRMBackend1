@@ -965,6 +965,7 @@ router.get("/dashboard", async (req, res) => {
           startTime,
           endTime,
           hasReport,
+          reportedAt: hasReport ? submittedReport.createdAt || null : null,
           status: hasReport
             ? (submittedReport.status || (reportPercentage >= 100 ? "Completed" : (currentStatus || "In Progress")))
             : null,

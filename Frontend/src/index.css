@@ -105,3 +105,87 @@
     transform: translateX(100%);
   }
 }
+
+/* Celebrations & Announcements inner reveal animations */
+@keyframes cardImgPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.88) translateY(0.35vw);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes cardTextReveal {
+  0% {
+    opacity: 0;
+    transform: translateX(-0.45vw);
+    clip-path: inset(0 100% 0 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.card-img-pop {
+  animation: cardImgPopIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+}
+
+.card-text-reveal {
+  animation: cardTextReveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.65s both;
+}
+
+.card-text-reveal-first {
+  animation: cardTextReveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+}
+
+.card-img-pop-delayed {
+  animation: cardImgPopIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.65s both;
+}
+
+@keyframes kpiCardIn {
+  0% {
+    opacity: 0;
+    transform: translateY(0.6vw) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.kpi-card-in {
+  animation: kpiCardIn 0.78s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes modalBackdropIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes modalPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(0.6vw);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.modal-backdrop-in {
+  animation: modalBackdropIn 0.18s ease-out both;
+}
+
+.modal-pop-in {
+  animation: modalPopIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}

@@ -1118,7 +1118,6 @@ const EmployeeRequest = () => {
             {[
               { id: "applyLeave", label: "Leave Request", sub: "leave" },
               { id: "requestPermission", label: "Permission Request", sub: "permission" },
-              { id: "scheduleMeeting", label: "Schedule Meeting", sub: null },
             ].map(({ id, label, sub }) => (
               <button key={id} onClick={() => { setMainTab(id); if (sub) setSubTab(sub); clearForm(); }}
                 className={`px-[1.5vw] cursor-pointer font-medium text-[0.9vw] transition-colors ${mainTab === id ? "border-b-2 border-black text-black" : "text-gray-600 hover:text-gray-900"}`}>

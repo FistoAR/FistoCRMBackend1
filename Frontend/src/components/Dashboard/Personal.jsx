@@ -1,16 +1,9 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
+import { Icon as IconifyIcon } from "@iconify/react";
 import { useConfirm } from "../ConfirmContext";
 import { useNotification } from "../NotificationContext";
-
-import AssEmp from "../../assets/ProjectPages/overview/assEmp.webp";
-import TotalTask from "../../assets/ProjectPages/overview/totalTask.webp";
-import Completed from "../../assets/ProjectPages/overview/completed.webp";
-import OnGoing from "../../assets/ProjectPages/overview/on-going-new.webp";
-import Delayed from "../../assets/ProjectPages/overview/delayed.webp";
-import Overdue from "../../assets/ProjectPages/overview/overdue-new.webp";
-import OnHold from "../../assets/ProjectPages/overview/on-hold-new.webp";
 // ─── SVG ICONS ───────────────────────────────────────────────────────────────
 const Icon = ({ children, className, strokeWidth = "2" }) => (
   <svg
@@ -642,83 +635,573 @@ const getOccasionStyle = (occasion) => {
   }
 };
 
-// ─── INLINE DATE PICKER ───────────────────────────────────────────────────────
+// ─── INLINE DATE PICKER (CUSTOM ANIMATED) ──────────────────────────────────────
+const DP_MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+const DP_MONTHS_SHORT = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+const DP_DAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+
+const formatDisplayDDMMYYYY = (date) => {
+  const d = new Date(date);
+  if (isNaN(d.getTime())) return "";
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const yyyy = d.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+};
+
 const DatePickerInline = ({ value, onChange }) => {
-  const inputVal = toDateString(value);
-  const todayStr = toDateString(new Date());
+  const safeVal = value instanceof Date && !isNaN(value.getTime()) ? value : new Date();
+  const inputVal = toDateString(safeVal);
+  const today = new Date();
+  const todayStr = toDateString(today);
+  const isTodaySelected = inputVal === todayStr;
+
+  const [open, setOpen] = useState(false);
+  const [viewYear, setViewYear] = useState(safeVal.getFullYear());
+  const [viewMonth, setViewMonth] = useState(safeVal.getMonth());
+  const [mode, setMode] = useState("days"); // "days" | "months"
+  const [slideDir, setSlideDir] = useState("none"); // "none" | "prev" | "next"
+  const [animKey, setAnimKey] = useState(0);
+  const [pos, setPos] = useState({ top: 0, left: 0, placement: "bottom" });
+
+  const triggerRef = useRef(null);
+  const popoverRef = useRef(null);
+
+  const updatePosition = () => {
+    if (!triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const popW = 264;
+    const popH = 312;
+    const gap = 6;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const placement = spaceBelow < popH + gap && rect.top > popH + gap ? "top" : "bottom";
+    const top = placement === "bottom" ? rect.bottom + gap : rect.top - popH - gap;
+    let left = rect.right - popW;
+    if (left < 8) left = 8;
+    if (left + popW > window.innerWidth - 8) left = window.innerWidth - popW - 8;
+    setPos({ top, left, placement });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    setViewYear(safeVal.getFullYear());
+    setViewMonth(safeVal.getMonth());
+    setMode("days");
+    setSlideDir("none");
+    updatePosition();
+
+    const handleClickOutside = (e) => {
+      if (
+        popoverRef.current &&
+        !popoverRef.current.contains(e.target) &&
+        triggerRef.current &&
+        !triggerRef.current.contains(e.target)
+      ) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    const handleScrollOrResize = () => updatePosition();
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("resize", handleScrollOrResize);
+    window.addEventListener("scroll", handleScrollOrResize, true);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("resize", handleScrollOrResize);
+      window.removeEventListener("scroll", handleScrollOrResize, true);
+    };
+  }, [open]);
+
+  const goMonth = (delta) => {
+    setSlideDir(delta > 0 ? "next" : "prev");
+    setAnimKey((k) => k + 1);
+    let m = viewMonth + delta;
+    let y = viewYear;
+    if (m < 0) {
+      m = 11;
+      y -= 1;
+    } else if (m > 11) {
+      m = 0;
+      y += 1;
+    }
+    setViewMonth(m);
+    setViewYear(y);
+  };
+
+  const cells = useMemo(() => {
+    const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const daysInPrev = new Date(viewYear, viewMonth, 0).getDate();
+    const arr = [];
+    for (let i = firstDay - 1; i >= 0; i--) {
+      arr.push({
+        date: new Date(viewYear, viewMonth - 1, daysInPrev - i),
+        inMonth: false,
+      });
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      arr.push({
+        date: new Date(viewYear, viewMonth, d),
+        inMonth: true,
+      });
+    }
+    let nextDay = 1;
+    while (arr.length < 42) {
+      arr.push({
+        date: new Date(viewYear, viewMonth + 1, nextDay++),
+        inMonth: false,
+      });
+    }
+    return arr;
+  }, [viewYear, viewMonth]);
+
+  const handleSelectDate = (dateObj) => {
+    onChange(new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate()));
+    setOpen(false);
+  };
+
   return (
     <div style={{ display: "flex", alignItems: "center", gap: "0.3vw" }}>
-      {inputVal !== todayStr && (
+      <style>{`
+        @keyframes dpPopInDown {
+          from { opacity: 0; transform: translateY(-6px) scale(0.96); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes dpPopInUp {
+          from { opacity: 0; transform: translateY(6px) scale(0.96); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes dpSlideFromRight {
+          from { opacity: 0; transform: translateX(14px); }
+          to { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes dpSlideFromLeft {
+          from { opacity: 0; transform: translateX(-14px); }
+          to { opacity: 1; transform: translateX(0); }
+        }
+      `}</style>
+      {!isTodaySelected && (
         <button
+          type="button"
           onClick={() => onChange(new Date())}
           style={{
             fontSize: "0.6vw",
-            padding: "0.1vw 0.35vw",
+            padding: "0.12vw 0.4vw",
             borderRadius: "0.6vw",
             border: "none",
             background: "#DBEAFE",
             color: "#1D4ED8",
             cursor: "pointer",
             fontWeight: "600",
+            transition: "all 0.15s ease",
           }}
+          className="hover:bg-blue-200 active:scale-95"
         >
           Today
         </button>
       )}
       <button
+        type="button"
+        title="Previous day"
         onClick={() => {
-          const d = new Date(value);
+          const d = new Date(safeVal);
           d.setDate(d.getDate() - 1);
           onChange(d);
         }}
         style={{
-          padding: "0.1vw 0.3vw",
-          borderRadius: "0.2vw",
-          border: "none",
-          background: "#F3F4F6",
+          width: "1.5vw",
+          height: "1.5vw",
+          minWidth: "22px",
+          minHeight: "22px",
+          padding: 0,
+          boxSizing: "border-box",
+          borderRadius: "0.3vw",
+          border: "0.05vw solid #E5E7EB",
+          background: "#F9FAFB",
           cursor: "pointer",
           display: "flex",
           alignItems: "center",
+          justifyContent: "center",
+          transition: "all 0.15s ease",
+          flexShrink: 0,
         }}
+        className="hover:bg-gray-100 hover:border-gray-300 active:scale-90"
       >
-        <ChevronLeftIcon className="w-[0.7vw] h-[0.7vw] text-gray-500" />
+        <ChevronLeftIcon className="w-[0.65vw] h-[0.65vw] min-w-[10px] min-h-[10px] text-gray-500" />
       </button>
-      <input
-        type="date"
-        value={inputVal}
-        onChange={(e) =>
-          e.target.value && onChange(new Date(e.target.value + "T00:00:00"))
-        }
+
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-label="Select date"
         style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: "0.38vw",
+          height: "1.5vw",
+          minHeight: "22px",
+          boxSizing: "border-box",
           fontSize: "0.65vw",
-          border: "0.05vw solid #E5E7EB",
+          lineHeight: 1,
+          border: open ? "0.06vw solid #3B82F6" : "0.05vw solid #E5E7EB",
+          boxShadow: open ? "0 0 0 2px rgba(59,130,246,0.18)" : "none",
           borderRadius: "0.3vw",
-          padding: "0.15vw 0.4vw",
-          color: inputVal === todayStr ? "#3B82F6" : "#374151",
-          fontWeight: inputVal === todayStr ? "600" : "400",
+          padding: "0 0.45vw",
+          color: isTodaySelected ? "#2563EB" : "#374151",
+          fontWeight: isTodaySelected ? "600" : "500",
           background: "white",
           cursor: "pointer",
           outline: "none",
+          transition: "all 0.18s ease",
+          whiteSpace: "nowrap",
+          flexShrink: 0,
         }}
-      />
+        className="hover:border-gray-300"
+      >
+        <span>{formatDisplayDDMMYYYY(safeVal)}</span>
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{
+            width: "0.72vw",
+            height: "0.72vw",
+            minWidth: "11px",
+            minHeight: "11px",
+            color: open ? "#2563EB" : "#6B7280",
+            transition: "transform 0.2s ease, color 0.2s ease",
+            transform: open ? "scale(1.08)" : "scale(1)",
+            flexShrink: 0,
+          }}
+        >
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
+        </svg>
+      </button>
+
       <button
+        type="button"
+        title="Next day"
         onClick={() => {
-          const d = new Date(value);
+          const d = new Date(safeVal);
           d.setDate(d.getDate() + 1);
           onChange(d);
         }}
         style={{
-          padding: "0.1vw 0.3vw",
-          borderRadius: "0.2vw",
-          border: "none",
-          background: "#F3F4F6",
+          width: "1.5vw",
+          height: "1.5vw",
+          minWidth: "22px",
+          minHeight: "22px",
+          padding: 0,
+          boxSizing: "border-box",
+          borderRadius: "0.3vw",
+          border: "0.05vw solid #E5E7EB",
+          background: "#F9FAFB",
           cursor: "pointer",
           display: "flex",
           alignItems: "center",
+          justifyContent: "center",
+          transition: "all 0.15s ease",
+          flexShrink: 0,
         }}
+        className="hover:bg-gray-100 hover:border-gray-300 active:scale-90"
       >
-        <ChevronRightIcon className="w-[0.7vw] h-[0.7vw] text-gray-500" />
+        <ChevronRightIcon className="w-[0.65vw] h-[0.65vw] min-w-[10px] min-h-[10px] text-gray-500" />
       </button>
+
+      {open &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            style={{
+              position: "fixed",
+              top: pos.top,
+              left: pos.left,
+              width: 264,
+              zIndex: 9999,
+              background: "#FFFFFF",
+              border: "1px solid #D1D5DB",
+              borderRadius: 12,
+              boxShadow: "0 16px 38px rgba(15, 23, 42, 0.14), 0 4px 12px rgba(15, 23, 42, 0.06)",
+              padding: 12,
+              animation: `${pos.placement === "bottom" ? "dpPopInDown" : "dpPopInUp"} 0.18s cubic-bezier(0.16, 1, 0.3, 1)`,
+              userSelect: "none",
+            }}
+          >
+            {/* Header */}
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+              <button
+                type="button"
+                onClick={() => setMode((m) => (m === "days" ? "months" : "days"))}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 4,
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: "#111827",
+                  background: "transparent",
+                  border: "none",
+                  borderRadius: 6,
+                  padding: "4px 6px",
+                  cursor: "pointer",
+                  transition: "background 0.15s ease",
+                }}
+                className="hover:bg-gray-100"
+              >
+                <span>{mode === "days" ? `${DP_MONTHS[viewMonth]} ${viewYear}` : `${viewYear}`}</span>
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  style={{
+                    width: 12,
+                    height: 12,
+                    color: "#6B7280",
+                    transform: mode === "months" ? "rotate(180deg)" : "rotate(0deg)",
+                    transition: "transform 0.2s ease",
+                  }}
+                >
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+
+              <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                <button
+                  type="button"
+                  title={mode === "days" ? "Previous month" : "Previous year"}
+                  onClick={() => (mode === "days" ? goMonth(-1) : setViewYear((y) => y - 1))}
+                  style={{
+                    width: 26,
+                    height: 26,
+                    borderRadius: 6,
+                    border: "1px solid transparent",
+                    background: "#F9FAFB",
+                    color: "#4B5563",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    cursor: "pointer",
+                    transition: "all 0.15s ease",
+                  }}
+                  className="hover:bg-gray-100 hover:border-gray-200 active:scale-90"
+                >
+                  <ChevronLeftIcon className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  title={mode === "days" ? "Next month" : "Next year"}
+                  onClick={() => (mode === "days" ? goMonth(1) : setViewYear((y) => y + 1))}
+                  style={{
+                    width: 26,
+                    height: 26,
+                    borderRadius: 6,
+                    border: "1px solid transparent",
+                    background: "#F9FAFB",
+                    color: "#4B5563",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    cursor: "pointer",
+                    transition: "all 0.15s ease",
+                  }}
+                  className="hover:bg-gray-100 hover:border-gray-200 active:scale-90"
+                >
+                  <ChevronRightIcon className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {mode === "days" ? (
+              <>
+                {/* Weekday headers */}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", marginBottom: 4 }}>
+                  {DP_DAYS.map((d) => (
+                    <div
+                      key={d}
+                      style={{
+                        textAlign: "center",
+                        fontSize: 11,
+                        fontWeight: 600,
+                        color: "#6B7280",
+                        padding: "3px 0",
+                      }}
+                    >
+                      {d}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Days grid with slide animation */}
+                <div
+                  key={animKey}
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(7, 1fr)",
+                    gap: 2,
+                    animation:
+                      slideDir === "next"
+                        ? "dpSlideFromRight 0.2s cubic-bezier(0.16, 1, 0.3, 1)"
+                        : slideDir === "prev"
+                        ? "dpSlideFromLeft 0.2s cubic-bezier(0.16, 1, 0.3, 1)"
+                        : "none",
+                  }}
+                >
+                  {cells.map((cell, idx) => {
+                    const cStr = toDateString(cell.date);
+                    const isSelected = cStr === inputVal;
+                    const isToday = cStr === todayStr;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => handleSelectDate(cell.date)}
+                        style={{
+                          height: 30,
+                          borderRadius: 7,
+                          border: isToday && !isSelected ? "1px solid #93C5FD" : "1px solid transparent",
+                          background: isSelected ? "#2563EB" : isToday ? "#EFF6FF" : "transparent",
+                          color: isSelected
+                            ? "#FFFFFF"
+                            : isToday
+                            ? "#1D4ED8"
+                            : cell.inMonth
+                            ? "#1F2937"
+                            : "#9CA3AF",
+                          fontSize: 12,
+                          fontWeight: isSelected || isToday ? 600 : 400,
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          transition: "all 0.14s ease",
+                          boxShadow: isSelected ? "0 2px 6px rgba(37,99,235,0.35)" : "none",
+                        }}
+                        className={isSelected ? "hover:bg-blue-700" : "hover:bg-gray-100 active:scale-90"}
+                      >
+                        {cell.date.getDate()}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              /* Month picker grid */
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(3, 1fr)",
+                  gap: 6,
+                  padding: "6px 0",
+                  animation: "dpPopInDown 0.16s ease",
+                }}
+              >
+                {DP_MONTHS_SHORT.map((mName, idx) => {
+                  const isCurrentView = idx === viewMonth;
+                  return (
+                    <button
+                      key={mName}
+                      type="button"
+                      onClick={() => {
+                        setViewMonth(idx);
+                        setMode("days");
+                        setSlideDir("none");
+                      }}
+                      style={{
+                        height: 36,
+                        borderRadius: 8,
+                        border: isCurrentView ? "1px solid #2563EB" : "1px solid #E5E7EB",
+                        background: isCurrentView ? "#2563EB" : "#F9FAFB",
+                        color: isCurrentView ? "#FFFFFF" : "#374151",
+                        fontSize: 12,
+                        fontWeight: isCurrentView ? 600 : 500,
+                        cursor: "pointer",
+                        transition: "all 0.15s ease",
+                      }}
+                      className={isCurrentView ? "" : "hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700"}
+                    >
+                      {mName}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Footer */}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginTop: 10,
+                paddingTop: 8,
+                borderTop: "1px solid #F3F4F6",
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 500,
+                  color: "#6B7280",
+                  background: "transparent",
+                  border: "none",
+                  padding: "3px 6px",
+                  borderRadius: 5,
+                  cursor: "pointer",
+                  transition: "color 0.15s ease",
+                }}
+                className="hover:text-gray-900 hover:bg-gray-100"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectDate(new Date())}
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  color: "#2563EB",
+                  background: "#EFF6FF",
+                  border: "none",
+                  padding: "3px 9px",
+                  borderRadius: 5,
+                  cursor: "pointer",
+                  transition: "all 0.15s ease",
+                }}
+                className="hover:bg-blue-100 active:scale-95"
+              >
+                Today
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
@@ -729,50 +1212,63 @@ const statsDataConfig = [
     type: "employees",
     title: "Total Employees",
     color: "text-black",
-    iconSrc: AssEmp,
+    icon: "solar:users-group-rounded-linear",
+    iconColor: "text-gray-600",
   },
   {
     type: "overall",
     title: "Total Projects",
     color: "text-black",
-    iconSrc: TotalTask,
+    icon: "solar:folder-with-files-linear",
+    iconColor: "text-gray-600",
   },
   {
     type: "completed",
     title: "Completed",
     color: "text-green-500",
-    iconSrc: Completed,
+    icon: "solar:clipboard-check-linear",
+    iconColor: "text-green-500",
   },
   {
     type: "hold",
     title: "On Hold",
     color: "text-orange-500",
-    iconSrc: OnHold,
+    icon: "mdi:pause-octagon-outline",
+    iconColor: "text-orange-500",
   },
   {
     type: "ongoing",
     title: "Ongoing",
     color: "text-indigo-500",
-    iconSrc: OnGoing,
+    icon: "mdi:progress-clock",
+    iconColor: "text-indigo-500",
   },
   {
     type: "delayed",
     title: "Delayed",
     color: "text-yellow-500",
-    iconSrc: Delayed,
+    icon: "solar:alarm-sleep-linear",
+    iconColor: "text-yellow-500",
   },
   {
     type: "overdue",
     title: "Overdue",
     color: "text-red-500",
-    iconSrc: Overdue,
+    icon: "solar:danger-triangle-linear",
+    iconColor: "text-red-500",
   },
 ];
-const StatCard = ({ value, label, color, iconSrc, iconAlt }) => (
-  <div className="bg-white rounded-lg shadow-sm flex flex-col justify-center px-[0.8vw] py-[0.7vw] gap-[0.5vw] w-[13.7%] h-full">
+const StatCard = ({ value, label, color, icon, iconColor, animationDelay = "0s" }) => (
+  <div
+    className="group bg-white rounded-lg shadow-sm hover:shadow-md hover:-translate-y-[0.15vw] transition-all duration-300 ease-out flex flex-col justify-center px-[0.8vw] py-[0.7vw] gap-[0.5vw] w-[13.7%] h-full kpi-card-in cursor-default"
+    style={{ animationDelay }}
+  >
     <div className="flex items-center justify-between">
       <span className={`text-[1.2vw] font-semibold ${color}`}>{value}</span>
-      <img src={iconSrc} alt={iconAlt} className="w-[1.6vw] h-[1.6vw]" />
+      <IconifyIcon
+        icon={icon}
+        className={`w-[1.6vw] h-[1.6vw] ${iconColor} transition-transform duration-300 ease-out group-hover:scale-[1.35]`}
+      />
     </div>
     <p className="text-[0.85vw] text-gray-700">{label}</p>
   </div>
@@ -1164,7 +1660,7 @@ const TodayTasksCard = ({
                 ? "Completed"
                 : day.status || "In Progress"
             : null,
-          reportedAt: day.createdAt || null,
+          reportedAt: day.hasReport ? day.reportedAt || null : null,
         });
       });
 
@@ -1494,65 +1990,76 @@ const TodayTasksCard = ({
           position: "fixed",
           top,
           left,
-          backgroundColor: "#1F2937",
-          color: "white",
-          padding: "8px 12px",
-          borderRadius: "6px",
-          fontSize: "11px",
+          backgroundColor: "#0F172A",
+          color: "#F1F5F9",
+          padding: "0.55vw 0.75vw",
+          borderRadius: "0.55vw",
+          fontSize: "0.68vw",
           zIndex: 99999,
-          boxShadow: "0 4px 16px rgba(0,0,0,0.22)",
-          maxWidth: `${tooltipW}px`,
+          boxShadow: "0 0.5vw 1.5vw rgba(15, 23, 42, 0.28)",
+          maxWidth: "18vw",
           whiteSpace: "normal",
           wordBreak: "break-word",
           pointerEvents: "none",
-          lineHeight: "1.5",
+          lineHeight: "1.45",
+          border: "0.06vw solid rgba(255, 255, 255, 0.08)",
         }}
       >
         {item.projectName && (
-          <div style={{ marginBottom: "4px" }}>
-            <strong style={{ color: "#9CA3AF" }}>Project: </strong>
-            {item.projectName}
+          <div className="mb-[0.25vw]">
+            <span className="text-slate-400 font-medium">Project: </span>
+            <span className="text-white font-semibold">{item.projectName}</span>
           </div>
         )}
         {item.taskName && item.taskName !== "No Task" && (
-          <div style={{ marginBottom: "4px" }}>
-            <strong style={{ color: "#9CA3AF" }}>Task: </strong>
-            {item.taskName}
+          <div className="mb-[0.25vw]">
+            <span className="text-slate-400 font-medium">Task: </span>
+            <span className="text-slate-100">{item.taskName}</span>
           </div>
         )}
         {item.isActivity && item.activityName && (
-          <div style={{ marginBottom: "4px" }}>
-            <strong style={{ color: "#9CA3AF" }}>Activity: </strong>
-            {item.activityName}
+          <div className="mb-[0.25vw]">
+            <span className="text-slate-400 font-medium">Activity: </span>
+            <span className="text-slate-100">{item.activityName}</span>
           </div>
         )}
-        {item.startDate && (
-          <div style={{ marginBottom: "4px" }}>
-            <strong style={{ color: "#9CA3AF" }}>Start: </strong>
-            {item.startDate}
-            {item.startTime && ` • ${formatTime12h(item.startTime)}`}
-          </div>
-        )}
-        {item.endDate && (
-          <div style={{ marginBottom: item.reportedAt ? "4px" : "0" }}>
-            <strong style={{ color: "#9CA3AF" }}>End: </strong>
-            {item.endDate}
-            {item.endTime && ` • ${formatTime12h(item.endTime)}`}
-          </div>
-        )}
-        {item.reportedAt && (
-          <div>
-            <strong style={{ color: "#9CA3AF" }}>Reported: </strong>
-            {new Date(item.reportedAt).toLocaleDateString("en-GB", {
-              timeZone: "Asia/Kolkata",
-            })}
-            {" • "}
-            {new Date(item.reportedAt).toLocaleTimeString("en-US", {
-              timeZone: "Asia/Kolkata",
-              hour: "numeric",
-              minute: "2-digit",
-              hour12: true,
-            })}
+        {(item.startDate || item.endDate || item.reportedAt) && (
+          <div className="mt-[0.35vw] pt-[0.3vw] border-t border-slate-700/80 flex flex-col gap-[0.15vw] text-[0.64vw]">
+            {item.startDate && (
+              <div>
+                <span className="text-slate-400">Start: </span>
+                <span className="text-slate-200">
+                  {item.startDate}
+                  {item.startTime && ` • ${formatTime12h(item.startTime)}`}
+                </span>
+              </div>
+            )}
+            {item.endDate && (
+              <div>
+                <span className="text-slate-400">End: </span>
+                <span className="text-slate-200">
+                  {item.endDate}
+                  {item.endTime && ` • ${formatTime12h(item.endTime)}`}
+                </span>
+              </div>
+            )}
+            {item.reportedAt && (
+              <div>
+                <span className="text-slate-400">Reported: </span>
+                <span className="text-sky-300 font-medium">
+                  {new Date(item.reportedAt).toLocaleDateString("en-GB", {
+                    timeZone: "Asia/Kolkata",
+                  })}
+                  {" • "}
+                  {new Date(item.reportedAt).toLocaleTimeString("en-US", {
+                    timeZone: "Asia/Kolkata",
+                    hour: "numeric",
+                    minute: "2-digit",
+                    hour12: true,
+                  })}
+                </span>
+              </div>
+            )}
           </div>
         )}
       </div>,
@@ -2615,7 +3122,7 @@ const CelebrationsCard = ({ apiBaseUrl, isExpanded }) => {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "0.4vw" }}>
-          <StarIcon className="w-[1.05vw] h-[1.05vw] text-yellow-400" />
+          <IconifyIcon icon="solar:confetti-bold-duotone" className="w-[1.25vw] h-[1.25vw] text-amber-500" />
           <span
             style={{ fontSize: "0.88vw", fontWeight: "600", color: "#111827" }}
           >
@@ -2701,6 +3208,7 @@ const CelebrationsCard = ({ apiBaseUrl, isExpanded }) => {
                 // then in the div:
                 return (
                   <div
+                    key={currentIndex}
                     onClick={() => setShowModal(true)}
                     title="Click to view full celebration"
                     style={{
@@ -2728,6 +3236,7 @@ const CelebrationsCard = ({ apiBaseUrl, isExpanded }) => {
                     {/* Image */}
                     {showImg && (
                       <div
+                        className="card-img-pop"
                         style={{
                           width: isExpanded ? "100%" : "40%",
                           height: isExpanded ? "58%" : "100%",
@@ -2766,6 +3275,7 @@ const CelebrationsCard = ({ apiBaseUrl, isExpanded }) => {
 
                     {/* Info */}
                     <div
+                      className="card-text-reveal"
                       style={{
                         flex: 1,
                         display: "flex",
@@ -2939,12 +3449,11 @@ const CelebrationsCard = ({ apiBaseUrl, isExpanded }) => {
       {showModal && celebrations[currentIndex] && (
         <div
           onClick={() => setShowModal(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs transition-opacity duration-200"
-          style={{ animation: "fadeIn 0.2s ease-out" }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs modal-backdrop-in"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl shadow-2xl overflow-hidden max-w-2xl w-full flex flex-col md:flex-row relative animate-scaleUp"
+            className="bg-white rounded-2xl shadow-2xl overflow-hidden max-w-2xl w-full flex flex-col md:flex-row relative modal-pop-in"
             style={{ maxHeight: "85vh" }}
           >
             {/* Close Button */}
@@ -3031,28 +3540,37 @@ const CelebrationsCard = ({ apiBaseUrl, isExpanded }) => {
             style={{
               position: "fixed",
               left: `${quoteTooltip.x}px`,
-              top: `${quoteTooltip.y}px`,
-              backgroundColor: "rgba(17, 24, 39, 0.95)",
-              color: "#F9FAFB",
-              padding: "8px 12px",
-              borderRadius: "8px",
-              fontSize: "12px",
-              lineHeight: "1.5",
+              bottom: `${Math.max(12, window.innerHeight - quoteTooltip.y + 12)}px`,
+              backgroundColor: "rgba(255, 255, 255, 0.96)",
+              color: "#1F2937",
+              padding: "0.7vw 0.9vw",
+              borderRadius: "0.75vw",
+              fontSize: "0.76vw",
+              lineHeight: "1.55",
               zIndex: 999999,
-              boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.3)",
-              maxWidth: "360px",
+              boxShadow:
+                "0 0.8vw 2vw -0.3vw rgba(15, 23, 42, 0.18), 0 0.3vw 0.8vw -0.2vw rgba(15, 23, 42, 0.08)",
+              maxWidth: "22vw",
               wordBreak: "break-word",
               pointerEvents: "none",
-              border: "1px solid rgba(255, 255, 255, 0.1)",
-              backdropFilter: "blur(4px)",
+              border: "0.06vw solid rgba(226, 232, 240, 0.9)",
+              backdropFilter: "blur(8px)",
             }}
           >
-            <div className="flex items-center gap-1.5 mb-1 text-[11px] font-semibold text-amber-300">
-              <span>💬 Celebration Message</span>
+            <div className="flex items-center gap-[0.4vw] mb-[0.4vw] text-[0.72vw] font-semibold text-amber-600">
+              <IconifyIcon
+                icon="solar:confetti-bold-duotone"
+                className="w-[1vw] h-[1vw] text-amber-500 shrink-0"
+              />
+              <span>Celebration Message</span>
             </div>
-            <p className="italic m-0">{quoteTooltip.text}</p>
-            <div className="text-[10px] text-gray-400 mt-1.5 pt-1 border-t border-gray-700/60">
-              Click card to view in full popup
+            <p className="m-0 text-gray-700 font-normal">{quoteTooltip.text}</p>
+            <div className="flex items-center gap-[0.3vw] text-[0.62vw] text-gray-400 mt-[0.5vw] pt-[0.4vw] border-t border-gray-100">
+              <IconifyIcon
+                icon="solar:cursor-linear"
+                className="w-[0.8vw] h-[0.8vw] text-gray-400 shrink-0"
+              />
+              <span>Click card to view in full popup</span>
             </div>
           </div>,
           document.body,
@@ -3149,7 +3667,7 @@ const AnnouncementCard = ({ apiBaseUrl }) => {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "0.4vw" }}>
-          <MegaphoneIcon className="w-[1.05vw] h-[1.05vw] text-blue-500" />
+          <IconifyIcon icon="flat-color-icons:advertising" className="w-[1.2vw] h-[1.2vw] text-blue-600 -rotate-12" />
           <span
             style={{ fontSize: "0.88vw", fontWeight: "600", color: "#1D4ED8" }}
           >
@@ -3188,7 +3706,7 @@ const AnnouncementCard = ({ apiBaseUrl }) => {
               color: "#9CA3AF",
             }}
           >
-            <MegaphoneIcon className="w-[2vw] h-[2vw] text-blue-500" />
+            <IconifyIcon icon="flat-color-icons:advertising" className="w-[2vw] h-[2vw] text-blue-500 -rotate-12" />
             <span style={{ fontSize: "0.82vw", fontWeight: "500" }}>
               No announcements {isToday ? "today" : "on this date"}
             </span>
@@ -3219,6 +3737,7 @@ const AnnouncementCard = ({ apiBaseUrl }) => {
               }}
             >
               <AnnouncementItem
+                key={currentIndex}
                 item={announcements[currentIndex]}
                 apiUrl1={API_URL1}
                 imgError={!!imgErrors[currentIndex]}
@@ -3296,6 +3815,7 @@ const AnnouncementCard = ({ apiBaseUrl }) => {
 };
 
 const AnnouncementItem = ({ item, apiUrl1, imgError, onImgError }) => {
+  const [showImgModal, setShowImgModal] = useState(false);
   const rawUrl = item.imageUrl;
   const imgUrl = rawUrl
     ? rawUrl.startsWith("http")
@@ -3326,6 +3846,7 @@ const AnnouncementItem = ({ item, apiUrl1, imgError, onImgError }) => {
         }}
       >
         <div
+          className="card-img-pop"
           style={{
             flexShrink: 0,
             width: "1.8vw",
@@ -3337,9 +3858,9 @@ const AnnouncementItem = ({ item, apiUrl1, imgError, onImgError }) => {
             justifyContent: "center",
           }}
         >
-          <MegaphoneIcon className="w-[1vw] h-[1vw] text-blue-600" />
+          <IconifyIcon icon="flat-color-icons:advertising" className="w-[1.05vw] h-[1.05vw] text-blue-600 -rotate-12" />
         </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="card-text-reveal-first" style={{ flex: 1, minWidth: 0 }}>
           {item.title && item.title !== item.quote && (
             <h4
               style={{
@@ -3368,7 +3889,16 @@ const AnnouncementItem = ({ item, apiUrl1, imgError, onImgError }) => {
         </div>
       </div>
       {showImg && (
-        <div style={{ borderRadius: "0.45vw", overflow: "hidden" }}>
+        <div
+          className="card-img-pop-delayed"
+          onClick={() => setShowImgModal(true)}
+          title="Click to view full image"
+          style={{
+            borderRadius: "0.45vw",
+            overflow: "hidden",
+            cursor: "pointer",
+          }}
+        >
           <img
             key={imgUrl}
             src={imgUrl}
@@ -3386,6 +3916,91 @@ const AnnouncementItem = ({ item, apiUrl1, imgError, onImgError }) => {
           onError={onImgError}
         />
       )}
+      {showImgModal &&
+        showImg &&
+        createPortal(
+          <div
+            onClick={() => setShowImgModal(false)}
+            className="modal-backdrop-in"
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 9999,
+              background: "rgba(0,0,0,0.65)",
+              backdropFilter: "blur(4px)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "2vw",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setShowImgModal(false)}
+              aria-label="Close"
+              style={{
+                position: "fixed",
+                top: "1.5vw",
+                right: "1.5vw",
+                width: "2.2vw",
+                height: "2.2vw",
+                borderRadius: "50%",
+                background: "#ffffff",
+                color: "#111827",
+                border: "none",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                boxShadow: "0 0.3vw 1vw rgba(0,0,0,0.3)",
+                zIndex: 10000,
+              }}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={{ width: "1.1vw", height: "1.1vw" }}
+              >
+                <path d="M18 6L6 18" />
+                <path d="M6 6l12 12" />
+              </svg>
+            </button>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="modal-pop-in"
+              style={{
+                position: "relative",
+                maxWidth: "70vw",
+                maxHeight: "85vh",
+              }}
+            >
+              <div
+                style={{
+                  background: "#fff",
+                  borderRadius: "0.8vw",
+                  overflow: "hidden",
+                  boxShadow: "0 1vw 3vw rgba(0,0,0,0.35)",
+                }}
+              >
+                <img
+                  src={imgUrl}
+                  alt="announcement"
+                  style={{
+                    display: "block",
+                    maxWidth: "70vw",
+                    maxHeight: "85vh",
+                    objectFit: "contain",
+                  }}
+                />
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
@@ -4493,9 +5108,10 @@ const Personal = () => {
   return (
     <div className="flex flex-col gap-[1.5vh] h-full w-full pb-[1vh]">
       <div className="flex justify-between w-full flex-none">
-        {statsDataConfig.map((s) => (
+        {statsDataConfig.map((s, idx) => (
           <StatCard
             key={s.type}
+            animationDelay={`${idx * 0.1}s`}
             value={
               (loadingStats && s.type !== "employees") ||
               (loadingTasks && s.type === "employees") ? (
@@ -4506,8 +5122,8 @@ const Personal = () => {
             }
             label={s.title}
             color={s.color}
-            iconSrc={s.iconSrc}
-            iconAlt={s.title}
+            icon={s.icon}
+            iconColor={s.iconColor}
           />
         ))}
       </div>

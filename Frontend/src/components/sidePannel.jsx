@@ -1,5 +1,7 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect, useMemo, useRef } from "react";
+import { Icon as IconifyIcon } from "@iconify/react";
+import HelpGuideModal from "./HelpGuideModal";
 import axios from "axios";
 import API_BASE_URL from "../config/api";
 
@@ -159,8 +161,8 @@ function SidebarLink({
       onClick={onClick}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className={`group relative flex items-center rounded-xl transition-all duration-150 w-full px-4 
-        ${isCollapsed ? "justify-center py-2" : "py-3 gap-[0.8vw] text-[0.88vw]"}
+      className={`group relative flex items-center rounded-xl transition-all duration-150 w-full px-[0.9vw] 
+        ${isCollapsed ? "justify-center py-[0.5vw]" : "py-[0.65vw] gap-[0.7vw] text-[0.88vw]"}
         ${
           isActive
             ? "bg-gradient-to-r from-zinc-900 to-black text-white font-semibold shadow-md shadow-black/10"
@@ -169,14 +171,21 @@ function SidebarLink({
     >
       {icon && (
         <div
-          className={`flex items-center justify-center flex-shrink-0 ${isCollapsed ? "w-full" : "w-[1.8vw] min-w-[24px]"}`}
+          className={`flex items-center justify-center flex-shrink-0 ${isCollapsed ? "w-full" : "w-[1.6vw]"}`}
         >
-          <img
-            src={icon}
-            alt={label}
-            className={`${isCollapsed ? "w-[2vw] h-[2vw] min-w-[24px] min-h-[24px]" : "w-[1.5vw] h-[1.5vw] min-w-[20px] min-h-[20px]"} object-contain`}
-            style={{ filter: isActive ? "brightness(0) invert(1)" : "none" }}
-          />
+          {typeof icon === "string" && icon.includes(":") ? (
+            <IconifyIcon
+              icon={icon}
+              className={`${isCollapsed ? "w-[1.7vw] h-[1.7vw]" : "w-[1.35vw] h-[1.35vw]"} ${isActive ? "text-white" : "text-gray-700 group-hover:text-black"} transition-colors duration-150`}
+            />
+          ) : (
+            <img
+              src={icon}
+              alt={label}
+              className={`${isCollapsed ? "w-[1.8vw] h-[1.8vw]" : "w-[1.4vw] h-[1.4vw]"} object-contain`}
+              style={{ filter: isActive ? "brightness(0) invert(1)" : "none" }}
+            />
+          )}
         </div>
       )}
       {!isCollapsed && <span className="truncate min-w-0">{label}</span>}
@@ -225,24 +234,31 @@ function CategoryHeader({
       onClick={onClick}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className={`group relative flex items-center transition-all duration-200 ease-in-out cursor-pointer w-full px-4 border 
-        ${isCollapsed ? "justify-center py-2 rounded-xl" : "justify-between text-[0.88vw] py-3"}
+      className={`group relative flex items-center transition-all duration-200 ease-in-out cursor-pointer w-full px-[0.9vw] border 
+        ${isCollapsed ? "justify-center py-[0.5vw] rounded-xl" : "justify-between text-[0.88vw] py-[0.65vw]"}
         ${isExpanded ? "rounded-t-xl rounded-b-none border-b-0" : "rounded-xl"}
         ${getStyleClass()}`}
     >
       <div
-        className={`flex items-center min-w-0 ${isCollapsed ? "" : "gap-[0.8vw]"}`}
+        className={`flex items-center min-w-0 ${isCollapsed ? "" : "gap-[0.7vw]"}`}
       >
         {icon && (
           <div
-            className={`flex items-center justify-center flex-shrink-0 ${isCollapsed ? "w-full" : "w-[1.8vw] min-w-[24px]"}`}
+            className={`flex items-center justify-center flex-shrink-0 ${isCollapsed ? "w-full" : "w-[1.6vw]"}`}
           >
-            <img
-              src={icon}
-              alt={label}
-              className={`${isCollapsed ? "w-[2vw] h-[2vw] min-w-[24px] min-h-[24px]" : "w-[1.5vw] h-[1.5vw] min-w-[20px] min-h-[20px]"} object-contain transition-all duration-200`}
-              style={{ filter: isActive ? "brightness(0) invert(1)" : "none" }}
-            />
+            {typeof icon === "string" && icon.includes(":") ? (
+              <IconifyIcon
+                icon={icon}
+                className={`${isCollapsed ? "w-[1.7vw] h-[1.7vw]" : "w-[1.35vw] h-[1.35vw]"} ${isActive ? "text-white" : isOpen ? "text-zinc-900" : "text-gray-700 group-hover:text-black"} transition-colors duration-200`}
+              />
+            ) : (
+              <img
+                src={icon}
+                alt={label}
+                className={`${isCollapsed ? "w-[1.8vw] h-[1.8vw]" : "w-[1.4vw] h-[1.4vw]"} object-contain transition-all duration-200`}
+                style={{ filter: isActive ? "brightness(0) invert(1)" : "none" }}
+              />
+            )}
           </div>
         )}
         {!isCollapsed && (
@@ -341,15 +357,15 @@ const getMenuConfig = () => ({
     // { path: "/weeklyReportsReview", icon: WorkDoneIcon, label: "Weekly Reports Review" },
   ],
   common: [
-    { path: "/dashboard", icon: dashboardIcon, label: "Dashboard" },
+    { path: "/dashboard", icon: "lucide:layout-dashboard", label: "Dashboard" },
     {
       path: "/employeeReports",
-      icon: AddReportIcon,
+      icon: "lucide:files",
       label: "Employee Reports",
     },
-    { path: "/employeeRequest", icon: EmployeeRequestIcon, label: "Employee request" },
-    { path: "/dairyRemainder", icon: CalendarIcon, label: "Dairy Remainder" },
-    { path: "/notes" , icon: StickyNotesIcon, label: "Sticky Notes" },
+    { path: "/employeeRequest", icon: "lucide:message-square-text", label: "Employee request" },
+    { path: "/dairyRemainder", icon: "lucide:calendar-clock", label: "Dairy Remainder" },
+    { path: "/notes" , icon: "lucide:notebook-pen", label: "Sticky Notes" },
   ],
 });
 
@@ -363,6 +379,7 @@ export default function Sidebar() {
     () => localStorage.getItem("sidebar-collapsed") === "true",
   );
   const [tooltip, setTooltip] = useState({ label: "", y: 0, show: false });
+  const [helpOpen, setHelpOpen] = useState(false);
   const [allowedPaths, setAllowedPaths] = useState(null);
 
   // States to track open groups
@@ -778,20 +795,20 @@ export default function Sidebar() {
     <aside
       className="relative flex flex-col bg-white border-r border-gray-100 text-[1vw] select-none h-screen flex-shrink-0 transition-all duration-300 ease-in-out font-sans"
       style={{
-        width: isCollapsed ? "80px" : "300px",
-        minWidth: isCollapsed ? "80px" : "300px",
+        width: isCollapsed ? "4.5vw" : "15.6vw",
+        minWidth: isCollapsed ? "4.5vw" : "15.6vw",
       }}
     >
       {/* Collapse / Expand Toggle Button */}
       <button
         onClick={() => setIsCollapsed(!isCollapsed)}
-        className="absolute top-[9vh] -right-[14px] z-20 flex items-center justify-center w-7 h-7 bg-white border border-gray-100 rounded-full shadow-sm hover:shadow hover:bg-gray-50 transition cursor-pointer"
+        className="absolute top-[9vh] -right-[0.85vw] z-20 flex items-center justify-center w-[1.7vw] h-[1.7vw] bg-white border border-gray-100 rounded-full shadow-sm hover:shadow hover:bg-gray-50 transition cursor-pointer"
       >
         {isCollapsed ? (
-          <ChevronRightIcon className="w-4 h-4 text-zinc-600" />
+          <ChevronRightIcon className="w-[0.95vw] h-[0.95vw] text-zinc-600" />
         ) : (
           <svg
-            className="w-4 h-4 text-zinc-600"
+            className="w-[0.95vw] h-[0.95vw] text-zinc-600"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -838,7 +855,7 @@ export default function Sidebar() {
           <div className="flex flex-col">
             <CategoryHeader
               label="Management"
-              icon={ActivityIcon}
+              icon="lucide:building-2"
               count={sortedAndGroupedMenu.management.length}
               isOpen={openGroups.management}
               isActive={isManagementActive}
@@ -896,7 +913,7 @@ export default function Sidebar() {
           <div className="flex flex-col">
             <CategoryHeader
               label="Marketing"
-              icon={CallsIcon}
+              icon="solar:chart-2-linear"
               count={sortedAndGroupedMenu.marketing.length}
               isOpen={openGroups.marketing}
               isActive={isMarketingActive}
@@ -954,7 +971,7 @@ export default function Sidebar() {
           <div className="flex flex-col">
             <CategoryHeader
               label="Projects"
-              icon={ProjectIcon}
+              icon="lucide:layers"
               count={sortedAndGroupedMenu.projects.length}
               isOpen={openGroups.projects}
               isActive={isProjectsActive}
@@ -1013,7 +1030,7 @@ export default function Sidebar() {
           <div className="flex flex-col">
             <CategoryHeader
               label="Human Resource"
-              icon={hrActivityIcon}
+              icon="solar:users-group-two-rounded-linear"
               count={sortedAndGroupedMenu.hr.length}
               isOpen={openGroups.hr}
               isActive={isHRActive}
@@ -1097,6 +1114,36 @@ export default function Sidebar() {
           </div>
         )}
       </nav>
+
+      {/* Bottom Help Guide Button (visible to all users) */}
+      <div className="border-t border-gray-100 p-[0.65vw] shrink-0">
+        <button
+          type="button"
+          onClick={() => setHelpOpen(true)}
+          onMouseEnter={(e) => {
+            if (isCollapsed) {
+              const rect = e.currentTarget.getBoundingClientRect();
+              handleLinkHover("Help Guide", rect.top + rect.height / 2, true);
+            }
+          }}
+          onMouseLeave={() => {
+            if (isCollapsed) handleLinkHover("", 0, false);
+          }}
+          className={`group flex items-center w-full rounded-xl transition-all duration-150 cursor-pointer text-gray-700 hover:bg-blue-50 hover:text-blue-700 font-semibold ${
+            isCollapsed ? "justify-center py-[0.5vw]" : "px-[0.9vw] py-[0.6vw] gap-[0.7vw] text-[0.85vw]"
+          }`}
+        >
+          <div className={`flex items-center justify-center flex-shrink-0 ${isCollapsed ? "w-full" : "w-[1.6vw]"}`}>
+            <IconifyIcon
+              icon="solar:question-circle-linear"
+              className={`${isCollapsed ? "w-[1.7vw] h-[1.7vw]" : "w-[1.35vw] h-[1.35vw]"} text-gray-500 group-hover:text-blue-600 transition-colors`}
+            />
+          </div>
+          {!isCollapsed && <span className="truncate">Help Guide</span>}
+        </button>
+      </div>
+
+      <HelpGuideModal isOpen={helpOpen} onClose={() => setHelpOpen(false)} />
 
       {/* Fixed Position Tooltip to bypass scrollbar clip/overflow */}
       {tooltip.show && (

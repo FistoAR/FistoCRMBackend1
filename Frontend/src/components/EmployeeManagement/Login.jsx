@@ -6,6 +6,7 @@ import { setUser } from "../../redux/slices/userslice";
 import { Shield, Eye, EyeOff, User } from "lucide-react";
 import { useNotification } from "../NotificationContext";
 import logo from "../../assets/Fisto Logo.png";
+import loginBg from "../../assets/login-bg.jpg";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
@@ -339,26 +340,12 @@ const LoginPage = () => {
 
 
   return (
-    <div className="w-full h-screen flex items-center justify-center bg-gradient-to-br from-black via-black to-black relative overflow-hidden text-gray-700">
-      <div className="absolute inset-0 bg-gradient-to-br from-gray-900 via-black to-gray-300">
-        <div className="absolute inset-0 bg-gradient-to-tr from-black via-gray-900 to-black opacity-80"></div>
-        <div className="absolute inset-0">
-          {[...Array(20)].map((_, i) => (
-            <div
-              key={i}
-              className={`absolute w-[0.5vw] h-[0.5vw] bg-white bg-opacity-20 rounded-full transition-all duration-[6000ms] ${
-                mounted ? "animate-pulse" : ""
-              }`}
-              style={{
-                left: `${Math.random() * 100}%`,
-                top: `${Math.random() * 100}%`,
-                animationDelay: `${Math.random() * 3}s`,
-                animationDuration: `${3 + Math.random() * 2}s`,
-              }}
-            ></div>
-          ))}
-        </div>
-      </div>
+    <div
+      className="w-full h-screen flex items-center justify-center bg-cover bg-center bg-no-repeat relative overflow-hidden text-gray-700"
+      style={{ backgroundImage: `url(${loginBg})` }}
+    >
+      {/* Subtle tint so the background image stays crisp and the form stays focused */}
+      <div className="absolute inset-0 bg-white/15 pointer-events-none" />
 
 
       <div className="relative z-10 w-full max-w-[28%]">
@@ -369,7 +356,7 @@ const LoginPage = () => {
               : "transform translate-y-8 opacity-0"
           }`}
         >
-          <div className="bg-white bg-opacity-95 backdrop-blur-lg rounded-2xl shadow-2xl p-[1.5vw] border border-white border-opacity-20">
+          <div className="bg-white/95 backdrop-blur-sm rounded-[1vw] shadow-[0_1.2vw_3.5vw_-0.6vw_rgba(15,23,42,0.22)] p-[1.5vw] border border-gray-200/70 ring-1 ring-black/5">
             <div className="flex flex-col items-center text-center mb-[1vw]">
               <img src={logo} alt="App Logo" className="mb-[1vw] w-[8vw]" />
               <p className="text-gray-800 text-[1vw]">
@@ -385,14 +372,14 @@ const LoginPage = () => {
             )}
 
 
-            <form onSubmit={handleSubmit} className="space-y-6">
+            <form onSubmit={handleSubmit} className="space-y-[1.2vw]">
               <div className="relative group">
                 <label className="block text-[0.9vw] font-medium text-gray-700 mb-[0.6vw]">
                   Employee ID *
                 </label>
                 <div className="relative">
                   <User
-                    className="absolute z-1 top-1/2 -translate-y-1/2 left-3 text-gray-400 group-focus-within:text-black transition-colors"
+                    className="absolute z-1 top-1/2 -translate-y-1/2 left-[0.75vw] text-gray-400 group-focus-within:text-black transition-colors"
                     size={"1vw"}
                   />
                   <input
@@ -409,7 +396,7 @@ const LoginPage = () => {
                   />
                 </div>
                 {errors.emailOrUsername && (
-                  <p className="text-red-500 text-sm mt-1">
+                  <p className="text-red-500 text-[0.75vw] mt-[0.25vw]">
                     {errors.emailOrUsername}
                   </p>
                 )}

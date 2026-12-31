@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { Icon as IconifyIcon } from "@iconify/react";
 import { Clock, ChevronDown, AlertCircle, X, CheckCircle2 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -534,6 +535,7 @@ const Attendance = ({ onClose, initialOpenMissed = false }) => {
   const [serverTimeOffset, setServerTimeOffset] = useState(0);
   const [isTimeSynced, setIsTimeSynced] = useState(false);
   const [showMissedAttendanceModal, setShowMissedAttendanceModal] = useState(initialOpenMissed);
+  const [typeDropdownOpen, setTypeDropdownOpen] = useState(false);
 
   // Synchronously load user data from storage to avoid blank render / timing mismatch
   const storedUser = useMemo(() => {
@@ -798,34 +800,47 @@ const Attendance = ({ onClose, initialOpenMissed = false }) => {
       )}
 
       <div
-        className="fixed inset-0 bg-black/25 backdrop-blur-[2px] flex items-center justify-center z-50"
+        className="fixed inset-0 bg-black/30 backdrop-blur-[2px] flex items-center justify-center z-50 modal-backdrop-in"
         onClick={onClose}
       >
         <div
-          className="bg-white rounded-xl shadow-2xl w-[65vw] h-auto flex flex-col max-w-[850px]"
+          className="bg-white rounded-[1vw] shadow-2xl border border-gray-200 w-[43vw] h-auto flex flex-col modal-pop-in"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
-          <div className="flex items-center justify-between px-[1.2vw] py-[0.8vw] border-b border-gray-200 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-t-xl">
-            <h2 className="text-[1.1vw] font-semibold text-gray-900">Record Attendance</h2>
-            <div className="flex items-center gap-[0.5vw]">
-              <span className="text-[0.7vw] text-gray-500">
+          <div className="flex items-center justify-between px-[1.4vw] py-[0.95vw] border-b border-gray-200 bg-gradient-to-r from-blue-50/70 to-indigo-50/70 rounded-t-[1vw]">
+            <h2 className="text-[1.08vw] font-semibold text-gray-900 flex items-center gap-[0.45vw]">
+              <IconifyIcon
+                icon="solar:clipboard-check-bold-duotone"
+                className="w-[1.3vw] h-[1.3vw] text-blue-600"
+              />
+              Record Attendance
+            </h2>
+            <div className="flex items-center gap-[0.45vw]">
+              <span className="text-[0.68vw] text-gray-500">
                 {isTimeSynced ? "Server Time:" : "Local Time:"}
               </span>
-              <span className="text-[0.95vw] font-medium text-gray-700 bg-white px-[0.6vw] py-[0.2vw] rounded-md shadow-sm flex items-center gap-[0.3vw]">
-                {currentTime}
+              <span className="text-[0.88vw] font-semibold text-gray-800 bg-white px-[0.65vw] py-[0.22vw] rounded-[0.45vw] border border-gray-200/80 shadow-xs flex items-center gap-[0.3vw]">
+                <IconifyIcon
+                  icon="solar:clock-circle-linear"
+                  className="w-[0.95vw] h-[0.95vw] text-blue-500"
+                />
                 {isTimeSynced && (
-                  <span className="w-[0.4vw] h-[0.4vw] bg-green-500 rounded-full" title="Synced with server" />
+                  <span
+                    className="w-[0.38vw] h-[0.38vw] bg-emerald-500 rounded-full"
+                    title="Synced with server"
+                  />
                 )}
+                {currentTime}
               </span>
             </div>
           </div>
 
           {/* Main Content */}
-          <div className="flex-1 overflow-auto px-[1.2vw] py-[1.5vw]">
-            <div className="space-y-[1.3vw]">
+          <div className="flex-1 px-[1.4vw] py-[1.25vw]">
+            <div className="space-y-[1.15vw]">
               {/* Fields Grid */}
-              <div className="grid grid-cols-2 gap-[1vw]">
+              <div className="grid grid-cols-2 gap-[0.95vw]">
                 <Field label="Employee ID" value={employeeId} disabled />
                 <Field label="Employee Name" value={employeeName} disabled />
                 <Field label="Date" value={displayDate} disabled />
@@ -840,7 +855,11 @@ const Attendance = ({ onClose, initialOpenMissed = false }) => {
               {/* ✅ Today's Attendance Timeline Strip */}
               <div className="bg-gray-50 border border-gray-200 rounded-xl p-[0.8vw]">
                 <div className="flex items-center justify-between mb-[0.5vw]">
-                  <span className="text-[0.8vw] font-medium text-gray-800  tracking-wider flex items-center gap-[0.3vw]">
+                  <span className="text-[0.8vw] font-medium text-gray-800 tracking-wider flex items-center gap-[0.35vw]">
+                    <IconifyIcon
+                      icon="solar:history-linear"
+                      className="w-[1vw] h-[1vw] text-emerald-600"
+                    />
                     Today's Attendance Timeline
                   </span>
                   {isAttendanceFetching && !isAttendanceLoading && (
@@ -903,25 +922,70 @@ const Attendance = ({ onClose, initialOpenMissed = false }) => {
                     <div className="h-[2.2vw] bg-gray-200 rounded-lg animate-pulse" />
                   ) : (
                     <div className="relative">
-                      <select
-                        value={formData.attendanceType}
-                        onChange={handleTypeChange}
+                      <button
+                        type="button"
                         disabled={allComplete}
-                        className={`w-full appearance-none border px-[0.6vw] py-[0.4vw] pr-[2vw] rounded-lg text-[0.8vw] transition-all focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white ${
+                        onClick={() => setTypeDropdownOpen((p) => !p)}
+                        className={`w-full flex items-center justify-between border px-[0.75vw] py-[0.45vw] rounded-[0.5vw] text-[0.82vw] transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/40 bg-white ${
                           allComplete
                             ? "opacity-50 cursor-not-allowed border-gray-200 text-gray-500"
-                            : "border-gray-300 hover:border-gray-400 focus:border-blue-400 cursor-pointer"
+                            : typeDropdownOpen
+                              ? "border-blue-500 ring-2 ring-blue-500/20 cursor-pointer"
+                              : "border-gray-300 hover:border-gray-400 cursor-pointer"
                         }`}
                       >
-                        <option value="" disabled>Select type</option>
-                        <option value="Morning" disabled={isMorningComplete}>
-                          Morning {isMorningComplete ? "(✓ Completed)" : ""}
-                        </option>
-                        <option value="Afternoon" disabled={isAfternoonComplete}>
-                          Afternoon {isAfternoonComplete ? "(✓ Completed)" : ""}
-                        </option>
-                      </select>
-                      <ChevronDown className="absolute right-[0.5vw] top-1/2 -translate-y-1/2 w-[1vw] h-[1vw] text-gray-400 pointer-events-none" />
+                        <span className={formData.attendanceType ? "text-gray-900 font-medium" : "text-gray-400"}>
+                          {formData.attendanceType || "Select type"}
+                        </span>
+                        <ChevronDown
+                          className={`w-[1vw] h-[1vw] text-gray-400 transition-transform duration-200 ${
+                            typeDropdownOpen ? "rotate-180 text-blue-500" : ""
+                          }`}
+                        />
+                      </button>
+
+                      {typeDropdownOpen && !allComplete && (
+                        <>
+                          <div
+                            className="fixed inset-0 z-10"
+                            onClick={() => setTypeDropdownOpen(false)}
+                          />
+                          <div className="absolute left-0 right-0 mt-[0.35vw] bg-white border border-gray-300 rounded-[0.6vw] shadow-xl z-20 overflow-hidden modal-pop-in">
+                            {[
+                              { value: "Morning", done: isMorningComplete },
+                              { value: "Afternoon", done: isAfternoonComplete },
+                            ].map((opt) => {
+                              const isSelected = formData.attendanceType === opt.value;
+                              return (
+                                <button
+                                  key={opt.value}
+                                  type="button"
+                                  disabled={opt.done}
+                                  onClick={() => {
+                                    handleTypeChange({ target: { value: opt.value } });
+                                    setTypeDropdownOpen(false);
+                                  }}
+                                  className={`w-full flex items-center justify-between px-[0.8vw] py-[0.55vw] text-[0.82vw] text-left transition-colors ${
+                                    opt.done
+                                      ? "cursor-not-allowed bg-gray-100 text-gray-700 font-medium"
+                                      : isSelected
+                                        ? "bg-blue-50 text-blue-700 font-semibold cursor-pointer"
+                                        : "text-gray-800 hover:bg-gray-50 cursor-pointer"
+                                  }`}
+                                >
+                                  <span>{opt.value}</span>
+                                  {opt.done && (
+                                    <span className="text-[0.68vw] bg-emerald-100 text-emerald-800 px-[0.45vw] py-[0.12vw] rounded-full font-semibold flex items-center gap-[0.2vw]">
+                                      <CheckCircle2 className="w-[0.85vw] h-[0.85vw]" />
+                                      Done
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </>
+                      )}
                     </div>
                   )}
                   {allComplete && (
@@ -977,7 +1041,7 @@ const Attendance = ({ onClose, initialOpenMissed = false }) => {
                       <label
                         className={`flex items-center gap-[0.4vw] ${
                           isRadioOutDisabled
-                            ? "cursor-not-allowed opacity-40"
+                            ? "cursor-not-allowed opacity-60"
                             : "cursor-pointer group"
                         }`}
                       >
@@ -1012,24 +1076,28 @@ const Attendance = ({ onClose, initialOpenMissed = false }) => {
           </div>
 
           {/* Footer */}
-          <div className="p-[1.2vw] border-t border-gray-200 flex justify-between items-center bg-gray-50 rounded-b-xl">
+          <div className="px-[1.4vw] py-[1vw] border-t border-gray-200 flex justify-between items-center bg-gray-50 rounded-b-[1vw]">
             <button
               onClick={() => setShowMissedAttendanceModal(true)}
-              className="px-[1.2vw] py-[0.5vw] rounded-lg text-[0.85vw] text-white cursor-pointer bg-gray-900 hover:bg-black font-medium transition-all flex items-center gap-[0.4vw]"
+              className="px-[1.2vw] py-[0.5vw] rounded-[0.5vw] text-[0.85vw] text-white cursor-pointer bg-gray-900 hover:bg-black font-medium transition-all flex items-center gap-[0.4vw]"
             >
+              <IconifyIcon
+                icon="solar:alarm-add-linear"
+                className="w-[1vw] h-[1vw]"
+              />
               Missed Attendance
             </button>
             <div className="flex gap-[0.8vw]">
               <button
                 onClick={onClose}
-                className="px-[1.5vw] py-[0.5vw] rounded-lg text-[0.9vw] text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 font-semibold hover:shadow-sm transition-all"
+                className="px-[1.5vw] py-[0.5vw] rounded-[0.5vw] text-[0.9vw] text-gray-700 bg-white hover:bg-gray-100 border border-gray-200 font-semibold cursor-pointer hover:shadow-sm transition-all"
               >
                 Cancel
               </button>
               <button
                 onClick={handleSubmit}
                 disabled={loading || isAttendanceLoading || !formData.attendanceType || !formData.action}
-                className="px-[2vw] py-[0.5vw] rounded-lg text-[0.9vw] bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold shadow-md hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-[0.4vw]"
+                className="px-[2vw] py-[0.5vw] rounded-[0.5vw] text-[0.9vw] bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold shadow-md hover:shadow-lg transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-[0.4vw]"
               >
                 {loading ? (
                   <>
