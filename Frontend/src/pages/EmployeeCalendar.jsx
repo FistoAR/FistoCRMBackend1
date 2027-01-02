@@ -114,6 +114,15 @@ const EmployeeCalendar = () => {
       if (stored) {
         const user = JSON.parse(stored);
         const role = user.designation || user.userType || null;
+        const normalizedRole = String(role || "").trim().toLowerCase();
+        const isManagerOrAbove = [
+          "admin",
+          "sbu",
+          "sbu head",
+          "project head",
+          "team head",
+          "ceo",
+        ].includes(normalizedRole);
         const id = user.userName || user._id || user.employeeId || null;
         const name = user.employeeName || user.name || null;
         setUserRole(role);
@@ -121,11 +130,7 @@ const EmployeeCalendar = () => {
         setUserName(name);
         setTeamHead(user.teamHead || false);
 
-        if (
-          !["Admin", "SBU", "Project Head"].includes(role) &&
-          !user.teamHead &&
-          id
-        ) {
+        if (!isManagerOrAbove && !user.teamHead && id) {
           setSelectedEmployee(id);
           return;
         }
@@ -555,7 +560,8 @@ const EmployeeCalendar = () => {
       };
 
       document.addEventListener("mousedown", handleClickOutside);
-      return () =>
+    
+  return () =>
         document.removeEventListener("mousedown", handleClickOutside);
     }, []);
 
@@ -575,7 +581,8 @@ const EmployeeCalendar = () => {
       emp.employee_name.toLowerCase().includes(search.toLowerCase()),
     );
 
-    return (
+  
+  return (
       <div ref={selectRef} className="relative w-fit text-[1.1vw]">
         <div
           onClick={() => setOpen(!open)}
@@ -707,6 +714,18 @@ const EmployeeCalendar = () => {
 
 
 
+
+  const normalizedUserRole = String(userRole || "").trim().toLowerCase();
+  const canViewAllocation =
+    Boolean(teamHead) ||
+    [
+      "admin",
+      "sbu",
+      "sbu head",
+      "project head",
+      "team head",
+      "ceo",
+    ].includes(normalizedUserRole);
   return (
     <div className="min-h-screen bg-gray-100">
       {/* Header */}
@@ -796,7 +815,7 @@ const EmployeeCalendar = () => {
             Today
           </button>
 
-          {teamHead && (
+          {canViewAllocation && (
             <button
               onClick={openTodayAllocation}
               className={`px-[0.8vw] py-[0.2vw] border rounded-full transition-colors text-[0.8vw] font-medium cursor-pointer ${
@@ -829,7 +848,7 @@ const EmployeeCalendar = () => {
         </div>
 
         <div className="flex items-center gap-[1vw] text-gray-700">
-          {!["Admin", "SBU", "Project Head"].includes(userRole) && !teamHead ? (
+          {!canViewAllocation ? (
             <span></span>
           ) : employeesLoading ? (
             <div className="h-[1.8vw] w-[10vw] animate-shimmer rounded-full" />
@@ -1037,7 +1056,8 @@ const EmployeeCalendar = () => {
                         });
                         const totalTaskCount = empTasks.length + extraStarted.length;
                         const isCollapsed = !!collapsedAllocEmp[emp.employee_id];
-                        return (
+                      
+  return (
                           <div
                             key={emp.employee_id}
                             className="bg-white border border-slate-300 rounded-[0.6vw] overflow-hidden shadow-sm"
@@ -1109,7 +1129,8 @@ const EmployeeCalendar = () => {
                                     const match = String(rawLabel).match(/^(.*)\s+\(([^)]+)\)$/);
                                     const taskLabel = match ? match[1] : rawLabel;
                                     const projLabel = match ? match[2] : "";
-                                    return (
+                                  
+  return (
                                       <div
                                         key={`started-${sIdx}`}
                                         className="py-[0.6vw] first:pt-0 last:pb-0 space-y-[0.45vw]"
@@ -1220,7 +1241,8 @@ const EmployeeCalendar = () => {
                         const startedList = startedByEmployee[emp.employee_id] || [];
                         const overdueList = overdueByEmployee[emp.employee_id] || [];
                         const isCollapsed = !!collapsedAllocEmp[`unalloc_${emp.employee_id}`];
-                        return (
+                      
+  return (
                           <div
                             key={emp.employee_id}
                             className="bg-white border border-slate-300 rounded-[0.6vw] overflow-hidden shadow-sm"
@@ -1258,7 +1280,8 @@ const EmployeeCalendar = () => {
                                       const match = String(rawLabel).match(/^(.*)\s+\(([^)]+)\)$/);
                                       const taskLabel = match ? match[1] : rawLabel;
                                       const projLabel = match ? match[2] : "";
-                                      return (
+                                    
+  return (
                                         <div
                                           key={sIdx}
                                           className="py-[0.6vw] first:pt-0 last:pb-0 space-y-[0.45vw]"
@@ -1380,7 +1403,8 @@ const EmployeeCalendar = () => {
                     ? getTasksForDate(date)
                     : [];
 
-                  return (
+                
+  return (
                     <div
                       key={`${weekIndex}-${dayIndex}`}
                       className={`border-b border-r border-gray-200 p-[0.5vw] relative flex flex-col ${
@@ -1410,7 +1434,8 @@ const EmployeeCalendar = () => {
                             item.taskStatus,
                           );
 
-                          return (
+                        
+  return (
                             <div
                               key={`${item.taskId || item.id}-${index}`}
                               className={`${colors.bg} ${colors.border} ${colors.text} border-l-4 rounded-full px-[0.5vw] py-[0.3vw] text-[0.75vw] font-medium shadow-sm hover:shadow-md transition-all cursor-pointer z-10 truncate`}
