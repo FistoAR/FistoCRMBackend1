@@ -167,6 +167,14 @@ export default function AddTask({
     };
   };
 
+  const formatDisplayDate = (dateStr) => {
+    if (!dateStr) return "";
+    const raw = String(dateStr).split("T")[0];
+    const parts = raw.split("-");
+    if (parts.length !== 3) return dateStr;
+    return `${parts[2]}-${parts[1]}-${parts[0]}`;
+  };
+
   const formatDateTime = (dateString, timeString) => {
     if (!dateString) return "N/A";
     try {
@@ -617,6 +625,12 @@ export default function AddTask({
 
       currentTask[field] = value;
 
+      if (field === "department") {
+        const deptEmployees = getEmployeesByDepartment(value);
+        currentTask.employees =
+          deptEmployees.length === 1 ? deptEmployees[0].id : "";
+      }
+
       if (["startDate", "startTime", "endDate", "endTime"].includes(field)) {
         currentTask.duration = calculateDuration(
           currentTask.startDate,
@@ -624,14 +638,6 @@ export default function AddTask({
           currentTask.endDate,
           currentTask.endTime,
         );
-
-        if (
-          currentTask.activities.length === 0 &&
-          currentTask.employees &&
-          currentTask.percentage < 1
-        ) {
-          currentTask.employees = "";
-        }
       }
 
       currentTask.canAddNext = calculateCanAddNext(currentTask);
@@ -1270,6 +1276,14 @@ export default function AddTask({
       correctionDate,
     );
 
+    const uniqueDepts = getUniqueDepartments();
+    const defaultDept = uniqueDepts.length === 1 ? uniqueDepts[0] : "";
+    const defaultDeptEmployees = defaultDept
+      ? getEmployeesByDepartment(defaultDept)
+      : [];
+    const defaultEmployee =
+      defaultDeptEmployees.length >= 1 ? defaultDeptEmployees[0].id : "";
+
     const newTask = {
       id: Date.now(),
       activities: [],
@@ -1287,8 +1301,8 @@ export default function AddTask({
       duration: "",
       taskName: "",
       description: "",
-      employees: "",
-      department: "",
+      employees: defaultEmployee,
+      department: defaultDept,
       canAddNext: false,
       percentage: 0,
       isLocked: false,
@@ -1890,13 +1904,13 @@ export default function AddTask({
                         {task.startDate && (
                           <div className="flex items-center gap-[0.3vw] bg-blue-50 px-[0.6vw] py-[0.15vw] rounded-full">
                             <span className="text-gray-500 text-[0.65vw]">Start:</span>
-                            <span className="text-gray-700 text-[0.7vw] font-semibold">{task.startDate}</span>
+                            <span className="text-gray-700 text-[0.7vw] font-semibold">{formatDisplayDate(task.startDate)}</span>
                           </div>
                         )}
                         {task.endDate && (
                           <div className="flex items-center gap-[0.3vw] bg-blue-50 px-[0.6vw] py-[0.15vw] rounded-full">
                             <span className="text-gray-500 text-[0.65vw]">End:</span>
-                            <span className="text-gray-700 text-[0.7vw] font-semibold">{task.endDate}</span>
+                            <span className="text-gray-700 text-[0.7vw] font-semibold">{formatDisplayDate(task.endDate)}</span>
                           </div>
                         )}
                       </div>
@@ -2050,9 +2064,42 @@ export default function AddTask({
                         </div>
                       </div>
                       <div>
-                        <label className="block text-[0.8vw] text-gray-700 mb-[0.3vw]">
-                          End date
-                        </label>
+                        <div className="flex items-center justify-between mb-[0.3vw]">
+                          <label className="block text-[0.8vw] text-gray-700">
+                            End date
+                          </label>
+                          {canEditEndDate(
+                            task.endDate,
+                            endDate,
+                            correctionDate,
+                            task.createdAt,
+                          ) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const resolvedStart =
+                                  task.startDate ||
+                                  getMinDate(
+                                    startDate,
+                                    endDate,
+                                    correctionDate,
+                                    task.createdAt,
+                                  );
+                                if (resolvedStart) {
+                                  handleTaskDateChange(
+                                    taskIndex,
+                                    "endDate",
+                                    resolvedStart,
+                                  );
+                                }
+                              }}
+                              className="text-[0.65vw] font-medium text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
+                              title="Set End date same as Start date"
+                            >
+                              Same as start
+                            </button>
+                          )}
+                        </div>
                         <input
                           type="date"
                           value={
@@ -2270,7 +2317,7 @@ export default function AddTask({
                                     }))
                                   }
                                   placeholder="Add a point..."
-                                  className="flex-1 border border-gray-300 rounded-full px-[0.8vw] py-[0.3vw] text-[0.75vw] focus:outline-none"
+                                  className="flex-1 min-w-0 border border-gray-300 rounded-full px-[0.8vw] py-[0.3vw] text-[0.75vw] focus:outline-none"
                                   onKeyPress={(e) => {
                                     if (e.key === "Enter") {
                                       handleAddTaskPoint(taskIndex);
@@ -2279,7 +2326,7 @@ export default function AddTask({
                                 />
                                 <button
                                   onClick={() => handleAddTaskPoint(taskIndex)}
-                                  className="bg-blue-600 text-white px-[0.8vw] py-[0.3vw] rounded-full text-[0.7vw] hover:bg-blue-700 cursor-pointer"
+                                  className="shrink-0 bg-blue-600 text-white px-[0.8vw] py-[0.3vw] rounded-full text-[0.7vw] hover:bg-blue-700 cursor-pointer"
                                 >
                                   Add
                                 </button>
