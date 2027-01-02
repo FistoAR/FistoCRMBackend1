@@ -1660,6 +1660,7 @@ const TodayTasksCard = ({
                 ? "Completed"
                 : day.status || "In Progress"
             : null,
+          startedAt: day.createdAt || null,
           reportedAt: day.hasReport ? day.reportedAt || null : null,
         });
       });
@@ -2023,7 +2024,7 @@ const TodayTasksCard = ({
             <span className="text-slate-100">{item.activityName}</span>
           </div>
         )}
-        {(item.startDate || item.endDate || item.reportedAt) && (
+        {(item.startDate || item.endDate || item.startedAt || item.reportedAt) && (
           <div className="mt-[0.35vw] pt-[0.3vw] border-t border-slate-700/80 flex flex-col gap-[0.15vw] text-[0.64vw]">
             {item.startDate && (
               <div>
@@ -2040,6 +2041,23 @@ const TodayTasksCard = ({
                 <span className="text-slate-200">
                   {item.endDate}
                   {item.endTime && ` • ${formatTime12h(item.endTime)}`}
+                </span>
+              </div>
+            )}
+            {item.startedAt && (
+              <div>
+                <span className="text-slate-400">Started: </span>
+                <span className="text-emerald-300 font-medium">
+                  {new Date(item.startedAt).toLocaleDateString("en-GB", {
+                    timeZone: "Asia/Kolkata",
+                  })}
+                  {" • "}
+                  {new Date(item.startedAt).toLocaleTimeString("en-US", {
+                    timeZone: "Asia/Kolkata",
+                    hour: "numeric",
+                    minute: "2-digit",
+                    hour12: true,
+                  })}
                 </span>
               </div>
             )}
